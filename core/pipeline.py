@@ -1,112 +1,60 @@
+"""Public pipeline entry point.
+
+This is a thin, backward-compatible facade over the LangGraph ingestion graph
+(see :mod:`core.graph`). It builds the initial state, invokes the graph, cleans
+up audio artifacts, and adapts the final state back into the dict shape that
+``app.py``, ``main.py``, and ``test.py`` already consume — so the move to a
+graph backbone is invisible to callers.
+"""
+
 from typing import Callable
 
-from core.extractor import extract_action_items, extract_key_decisions, extract_questions
-from core.rag_engine import build_rag_chain
-from core.summarizer import generate_title, summarize
-from core.transcriber import transcribe_all
+from core.graph import get_graph
+from core.state import PipelineState
 from core.vector_store import new_session_id
-from utils.audio_processor import cleanup_audio_artifacts, process_input
+from utils.audio_processor import cleanup_audio_artifacts
 from utils.validation import validate_pipeline_request
 
 
+# Kept for backward compatibility; the progress callback signature is (stage, state).
 PipelineCallback = Callable[[str, str], None]
 
 
-def _notify(callback: PipelineCallback | None, stage: str, state: str) -> None:
-    if callback:
-        callback(stage, state)
-
-
-def _run_optional_stage(
-    stage: str,
-    callback: PipelineCallback | None,
-    errors: dict[str, str],
-    fallback,
-    fn,
-):
-    _notify(callback, stage, "active")
-    try:
-        result = fn()
-    except Exception as exc:
-        errors[stage] = str(exc)
-        _notify(callback, stage, "failed")
-        return fallback
-
-    _notify(callback, stage, "done")
-    return result
-
-
 def run_pipeline(source: str, language: str = "english", callback: PipelineCallback | None = None) -> dict:
+    """Run ingestion end-to-end and return the analysis result.
+
+    Raises ``RuntimeError`` if a hard stage (audio acquisition or transcription)
+    fails; optional-stage failures are reported in the returned ``errors`` map.
+    """
     source, language = validate_pipeline_request(source, language)
     session_id = new_session_id()
-    errors: dict[str, str] = {}
-    chunks: list[str] = []
+
+    initial: PipelineState = {
+        "source": source,
+        "language": language,
+        "session_id": session_id,
+        "callback": callback,
+        "errors": {},
+        "stages": [],
+    }
+
+    final = get_graph().invoke(initial)
+    audio_path = final.get("audio_path")
 
     try:
-        _notify(callback, "audio", "active")
-        chunks = process_input(source)
-        _notify(callback, "audio", "done")
-
-        _notify(callback, "transcript", "active")
-        transcript = transcribe_all(chunks, language)
-        if not transcript.strip():
-            raise RuntimeError("Transcription completed, but the transcript is empty.")
-        _notify(callback, "transcript", "done")
-
-        title = _run_optional_stage(
-            "title",
-            callback,
-            errors,
-            "Untitled Meeting",
-            lambda: generate_title(transcript),
-        )
-
-        summary = _run_optional_stage(
-            "summary",
-            callback,
-            errors,
-            "Summary unavailable. The transcript is still available for review.",
-            lambda: summarize(transcript),
-        )
-
-        def extract_all() -> tuple[str, str, str]:
-            return (
-                extract_action_items(transcript),
-                extract_key_decisions(transcript),
-                extract_questions(transcript),
-            )
-
-        action_items, decisions, questions = _run_optional_stage(
-            "extract",
-            callback,
-            errors,
-            (
-                "Action item extraction unavailable.",
-                "Decision extraction unavailable.",
-                "Open question extraction unavailable.",
-            ),
-            extract_all,
-        )
-
-        rag_chain = _run_optional_stage(
-            "rag",
-            callback,
-            errors,
-            None,
-            lambda: build_rag_chain(transcript, session_id=session_id, source=source),
-        )
-
+        if final.get("fatal"):
+            raise RuntimeError(final["fatal"])
         return {
             "session_id": session_id,
             "source": source,
-            "title": title,
-            "transcript": transcript,
-            "summary": summary,
-            "action_items": action_items,
-            "key_decisions": decisions,
-            "open_questions": questions,
-            "rag_chain": rag_chain,
-            "errors": errors,
+            "title": final.get("title", "Untitled Meeting"),
+            "transcript": final.get("transcript"),
+            "summary": final.get("summary"),
+            "action_items": final.get("action_items"),
+            "key_decisions": final.get("key_decisions"),
+            "open_questions": final.get("open_questions"),
+            "rag_chain": final.get("rag_chain"),
+            "errors": final.get("errors", {}),
         }
     finally:
-        cleanup_audio_artifacts(chunks)
+        cleanup_audio_artifacts(audio_path)

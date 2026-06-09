@@ -1,0 +1,80 @@
+# Architecture
+
+## Product
+
+A **podcast-first, language-agnostic clip & intelligence engine**. One input
+(YouTube/URL or local file) is turned, with near-zero user effort, into a
+speaker-labelled, timestamped transcript, auto-detected chapters, and a set of
+ranked, shareable clips with hooks and clickable timestamps. Grounded Q&A and
+(later) cross-video search are additional capabilities exposed on top of the
+same indexed data — they are not "the product".
+
+## Orchestration backbone: a typed LangGraph state graph
+
+All ingestion work runs through a single LangGraph `StateGraph`. A typed
+`PipelineState` object flows through the nodes; each node returns a partial
+update that LangGraph merges into the state.
+
+```
+ingest ─► transcribe ─► (chapters) ─► (detect_hooks) ─► (curate_clips) ─► (render) ─► index
+ det.       det.            det.          heuristic+LLM      AGENT            det.       det.
+```
+
+(Nodes in parentheses arrive in later milestones.)
+
+### Deterministic nodes vs. agentic nodes
+
+The guiding principle: **use an LLM agent only where the decision is genuinely
+open-ended.** Downloading audio, running Whisper, cutting a clip with ffmpeg, or
+embedding text are deterministic — there is one correct way to do each, so they
+are plain, individually testable nodes. Wrapping them in an autonomous reasoning
+loop would only add cost, latency, and non-determinism.
+
+LLM reasoning is therefore isolated to:
+
+- **`curate_clips`** — given candidate moments, decide which become clips, set
+  their boundaries, and generate titles/hooks/captions.
+- **`research_agent`** (cross-video, later) — plan multi-step retrieval over the
+  knowledge graph to answer questions spanning many videos.
+
+This separation is the design's main engineering claim: the system is agentic
+where it benefits from reasoning and deterministic everywhere else.
+
+## State contract
+
+`PipelineState` (see [core/state.py](../core/state.py)) is the single source of
+truth passed between nodes. Errors from *optional* stages are accumulated in a
+merged `errors` map so a partial failure (e.g. summary generation) never aborts
+the whole run; *hard* failures (audio acquisition, empty transcript) short-circuit
+to the end and surface as a raised error from the public API.
+
+## Public API stability
+
+`core/pipeline.py::run_pipeline()` remains the public entry point and returns the
+same dict shape it always has. It is now a thin facade that builds the graph,
+invokes it, and adapts the final state back to that dict — so `app.py`,
+`main.py`, and `test.py` are unaffected by the move to LangGraph.
+
+## Module map
+
+| Module | Responsibility |
+| --- | --- |
+| `core/state.py` | Typed `PipelineState` contract |
+| `core/nodes.py` | Graph nodes wrapping each pipeline step |
+| `core/graph.py` | Assembles the `StateGraph` (nodes, edges, routing) |
+| `core/pipeline.py` | Backward-compatible facade over the graph |
+| `core/transcript.py` | Timestamped `Transcript` / segment model |
+| `core/transcriber.py` | Local faster-whisper transcription |
+| `core/vector_store.py` | Chroma index with timestamped chunk metadata |
+| `core/rag_engine.py` | Reranked, grounded Q&A with cited timestamps |
+| `utils/` | Audio acquisition, ffmpeg, retries, validation |
+
+## Roadmap
+
+| Milestone | Adds |
+| --- | --- |
+| **M0** (current) | Migrate the existing linear pipeline onto the LangGraph backbone, at parity |
+| M1 | Speaker diarization node (local pyannote) |
+| M2 | Chapter/segment + hook-detection nodes |
+| M3 | `curate_clips` agent + ffmpeg `render` node |
+| M4 | Cross-video knowledge graph + `research_agent` |

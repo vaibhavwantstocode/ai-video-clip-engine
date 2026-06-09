@@ -6,10 +6,11 @@ pydub>=0.25.1
 ffmpeg-python>=0.2.0
 imageio-ffmpeg>=0.5.1
 
-# Speech-to-text
-openai-whisper>=20231117
+# Speech-to-text (local, with word-level timestamps)
+faster-whisper>=1.0.3
 torch>=2.2.0
 torchaudio>=2.2.0
+# openai-whisper retired in favour of faster-whisper (CTranslate2 backend)
 
 # LLM orchestration
 langchain>=0.2.0
@@ -17,6 +18,9 @@ langchain-core>=0.2.0
 langchain-community>=0.2.0
 langchain-mistralai>=0.1.0
 mistralai>=0.4.0
+
+# Pipeline orchestration (typed state graph)
+langgraph>=0.2.0
 
 # Text splitting and vector search
 langchain-text-splitters>=0.2.0
