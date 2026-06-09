@@ -60,36 +60,35 @@ def chunk_audio(wav_path : str , chunk_minutes : int = 10) -> list:
     
     return chunks
 
-def process_input(source: str) -> list:
-    if source.startswith("http://") or source.startswith("https://"):
-        print("Detected YouTube URL. Downloading audio...")
+def process_input(source: str) -> str:
+    """Acquire the source and return a single WAV path ready for transcription.
+
+    faster-whisper handles long audio internally (with VAD), so we no longer
+    pre-chunk; keeping one file preserves absolute timestamps across the whole
+    recording, which the clipping/citation features rely on.
+    """
+    if source.startswith(("http://", "https://")):
+        print("Detected URL. Downloading audio...")
         wav_path = download_youtube_audio(source)
     else:
         print("Detected local file. Converting to WAV...")
         wav_path = convert_to_wav(source)
 
-    print("Chunking audio...")
-    chunks = chunk_audio(wav_path)
-    print(f"Audio ready — {len(chunks)} chunk(s) created.")
-    return chunks
+    print(f"Audio ready — {wav_path}")
+    return wav_path
 
 
-def cleanup_audio_artifacts(chunks: list[str]) -> None:
-    """Remove generated chunk files and intermediate WAV files."""
-    generated_paths: set[Path] = set()
+def cleanup_audio_artifacts(paths) -> None:
+    """Remove generated WAV files (downloaded audio, converted WAVs, chunks)."""
+    if not paths:
+        return
+    if isinstance(paths, (str, Path)):
+        paths = [paths]
 
-    for chunk in chunks or []:
-        chunk_path = Path(chunk)
-        generated_paths.add(chunk_path)
-
-        marker = "_chunk_"
-        chunk_text = str(chunk_path)
-        if marker in chunk_text:
-            generated_paths.add(Path(chunk_text.split(marker, 1)[0]))
-
-    for path in generated_paths:
+    for raw in paths:
+        path = Path(raw)
         should_delete = (
-            "_chunk_" in str(path)
+            "_chunk_" in path.name
             or path.name.endswith("_converted.wav")
             or path.parent.name == DOWNLOAD_DIR
         )

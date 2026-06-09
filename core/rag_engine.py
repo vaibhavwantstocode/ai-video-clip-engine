@@ -94,6 +94,9 @@ def ask_question(rag_chain, question: str) -> dict:
                 "chunk_index": doc.metadata.get("chunk_index"),
                 "session_id": doc.metadata.get("session_id"),
                 "source": doc.metadata.get("source"),
+                "start_time": doc.metadata.get("start_time"),
+                "end_time": doc.metadata.get("end_time"),
+                "speakers": doc.metadata.get("speakers", ""),
                 "preview": doc.page_content,
             }
             for doc in reranked

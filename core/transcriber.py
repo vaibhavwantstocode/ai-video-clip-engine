@@ -1,106 +1,88 @@
+"""Local, language-agnostic transcription with word-level timestamps.
+
+Uses faster-whisper (CTranslate2 Whisper) which runs fully locally, is
+considerably faster than openai-whisper on CPU, handles long audio internally
+via VAD, and returns segment timestamps that the clipping/citation features
+depend on. No paid speech API is required.
+"""
+
 import os
 
-import requests
-from pydub import AudioSegment
-
 from utils.ffmpeg_tools import ensure_ffmpeg_on_path
-from utils.retrying import retry_external_call
+from core.transcript import Transcript, TranscriptSegment
 
 ensure_ffmpeg_on_path()
 
-import whisper
+from faster_whisper import WhisperModel
 
 
-SARVAM_PIECE_SECONDS = 25
-SARVAM_STT_TRANSLATE_URL = "https://api.sarvam.ai/speech-to-text-translate"
+# Map the user-facing language choice to a Whisper language hint.
+# None means "auto-detect", which is the safest choice for code-switched speech
+# such as Hinglish where forcing a single language hurts accuracy.
+_LANGUAGE_HINTS = {
+    "english": "en",
+    "hinglish": None,
+    "hindi": "hi",
+    "auto": None,
+}
 
 _model = None
 _model_name = None
 
 
-def load_model():
+def _device_settings() -> tuple[str, str]:
+    """Pick device/compute_type. CPU uses int8 for speed; GPU uses float16."""
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            return "cuda", "float16"
+    except Exception:
+        pass
+    return "cpu", "int8"
+
+
+def load_model() -> WhisperModel:
     global _model, _model_name
 
     requested_model = os.getenv("WHISPER_MODEL", "small")
     if _model is None or _model_name != requested_model:
-        print(f"Loading Whisper model: {requested_model} ...")
-        _model = whisper.load_model(requested_model)
+        device, compute_type = _device_settings()
+        print(f"Loading faster-whisper model '{requested_model}' on {device} ({compute_type}) ...")
+        _model = WhisperModel(requested_model, device=device, compute_type=compute_type)
         _model_name = requested_model
         print("Whisper model loaded.")
     return _model
 
 
-def transcribe_chunk_whisper(chunk_path: str) -> str:
+def transcribe_file(wav_path: str, language: str = "english") -> Transcript:
+    """Transcribe a full audio file into a timestamped Transcript."""
     model = load_model()
-    result = model.transcribe(chunk_path, task="transcribe")
-    return result["text"]
+    hint = _LANGUAGE_HINTS.get(language.lower(), None)
 
+    print(f"Transcribing {os.path.basename(wav_path)} (language hint: {hint or 'auto'}) ...")
+    segments_iter, info = model.transcribe(
+        wav_path,
+        language=hint,
+        task="transcribe",
+        vad_filter=True,
+        word_timestamps=True,
+    )
 
-@retry_external_call
-def _send_to_sarvam(piece_path: str) -> str:
-    api_key = os.getenv("SARVAM_API_KEY")
-    model = os.getenv("SARVAM_STT_MODEL", "saaras:v2.5")
-    headers = {"api-subscription-key": api_key}
-
-    with open(piece_path, "rb") as f:
-        files = {"file": (os.path.basename(piece_path), f, "audio/wav")}
-        data = {"model": model, "with_diarization": "false"}
-        response = requests.post(
-            SARVAM_STT_TRANSLATE_URL,
-            headers=headers,
-            files=files,
-            data=data,
-            timeout=120,
+    segments: list[TranscriptSegment] = []
+    for seg in segments_iter:
+        text = (seg.text or "").strip()
+        if not text:
+            continue
+        segments.append(
+            TranscriptSegment(start=float(seg.start), end=float(seg.end), text=text)
         )
 
-    if not response.ok:
-        print(f"\nSarvam returned {response.status_code}")
-        print(f"Response body: {response.text}\n")
-        response.raise_for_status()
-
-    return response.json().get("transcript", "")
+    detected = getattr(info, "language", None)
+    print(f"Transcription complete — {len(segments)} segments, detected language: {detected}.")
+    return Transcript(segments)
 
 
-def transcribe_chunk_sarvam(chunk_path: str) -> str:
-    if not os.getenv("SARVAM_API_KEY"):
-        raise RuntimeError("SARVAM_API_KEY is not set in environment / .env")
-
-    audio = AudioSegment.from_wav(chunk_path)
-    piece_ms = SARVAM_PIECE_SECONDS * 1000
-
-    full_text = ""
-    total_pieces = (len(audio) + piece_ms - 1) // piece_ms
-
-    for i, start in enumerate(range(0, len(audio), piece_ms)):
-        piece = audio[start: start + piece_ms]
-        piece_path = f"{chunk_path}_sv_{i}.wav"
-        piece.export(piece_path, format="wav")
-
-        try:
-            print(f"  Sarvam piece {i + 1}/{total_pieces} ...")
-            full_text += _send_to_sarvam(piece_path) + " "
-        finally:
-            if os.path.exists(piece_path):
-                os.remove(piece_path)
-
-    return full_text.strip()
-
-
-def transcribe_chunk(chunk_path: str, language: str = "english") -> str:
-    if language.lower() == "hinglish":
-        return transcribe_chunk_sarvam(chunk_path)
-    return transcribe_chunk_whisper(chunk_path)
-
-
-def transcribe_all(chunks: list, language: str = "english") -> str:
-    full_transcript = ""
-    engine = "Sarvam AI" if language.lower() == "hinglish" else "Whisper"
-    print(f"Using {engine} for transcription.")
-
-    for i, chunk in enumerate(chunks):
-        print(f"Transcribing chunk {i + 1}/{len(chunks)}...")
-        text = transcribe_chunk(chunk, language=language)
-        full_transcript += text + " "
-
-    print("Transcription complete.")
-    return full_transcript.strip()
+def transcribe_all(wav_path: str, language: str = "english") -> Transcript:
+    """Backwards-compatible entry point used by the pipeline."""
+    return transcribe_file(wav_path, language=language)

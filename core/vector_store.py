@@ -7,6 +7,7 @@ from langchain_community.embeddings import HuggingFaceEmbeddings
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
+from core.transcript import chunk_segments
 from utils.retrying import retry_external_call
 
 CHROMA_ROOT = Path("vector_db")
@@ -39,13 +40,29 @@ def _build_chroma_from_documents(docs: list[Document], embeddings, persist_dir: 
     )
 
 
-def build_vector_store(transcript: str, session_id: str, source: str = "") -> Chroma:
-    print(f"Building vector store for session {session_id}")
+def _build_documents(transcript, session_id: str, source: str) -> list[Document]:
+    """Prefer timestamped segment chunks; fall back to flat text splitting."""
+    segments = getattr(transcript, "segments", None)
+
+    if segments:
+        chunks = chunk_segments(segments, max_chars=500)
+        return [
+            Document(
+                page_content=chunk.text,
+                metadata={
+                    "session_id": session_id,
+                    "chunk_index": i,
+                    "source": source,
+                    "start_time": round(chunk.start, 2),
+                    "end_time": round(chunk.end, 2),
+                    "speakers": ", ".join(chunk.speakers),
+                },
+            )
+            for i, chunk in enumerate(chunks)
+        ]
 
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
-    chunks = splitter.split_text(transcript)
-
-    docs = [
+    return [
         Document(
             page_content=chunk,
             metadata={
@@ -54,10 +71,17 @@ def build_vector_store(transcript: str, session_id: str, source: str = "") -> Ch
                 "source": source,
                 "start_time": None,
                 "end_time": None,
+                "speakers": "",
             },
         )
-        for i, chunk in enumerate(chunks)
+        for i, chunk in enumerate(splitter.split_text(transcript))
     ]
+
+
+def build_vector_store(transcript, session_id: str, source: str = "") -> Chroma:
+    print(f"Building vector store for session {session_id}")
+
+    docs = _build_documents(transcript, session_id, source)
 
     persist_dir = session_persist_dir(session_id)
     Path(persist_dir).mkdir(parents=True, exist_ok=True)
