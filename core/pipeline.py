@@ -53,6 +53,8 @@ def run_pipeline(source: str, language: str = "english", callback: PipelineCallb
             "action_items": final.get("action_items"),
             "key_decisions": final.get("key_decisions"),
             "open_questions": final.get("open_questions"),
+            "chapters": final.get("chapters", []),
+            "moments": final.get("moments", []),
             "rag_chain": final.get("rag_chain"),
             "errors": final.get("errors", {}),
         }

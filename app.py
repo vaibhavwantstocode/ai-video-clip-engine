@@ -94,6 +94,8 @@ PIPELINE_STAGES = [
     ("title", "Title generation"),
     ("summary", "Summarization"),
     ("extract", "Information extraction"),
+    ("chapters", "Chapter detection"),
+    ("moments", "Moment detection"),
     ("rag", "RAG engine"),
 ]
 
@@ -177,6 +179,37 @@ def render_transcript(transcript, source_url: str) -> None:
         lines.append(f"{stamp} {speaker}{seg.text}")
     with st.container(height=320):
         st.markdown("\n\n".join(lines))
+
+
+def render_moment(moment, source_url: str) -> None:
+    """Render one clip-worthy moment as a card with a jump link."""
+    start = getattr(moment, "start", None)
+    with st.container(border=True):
+        st.markdown(f"**{moment.title}**")
+        meta = []
+        stamp = _timestamp_label(start, getattr(moment, "end", None))
+        if stamp:
+            meta.append(stamp)
+        if getattr(moment, "speaker", None):
+            meta.append(moment.speaker)
+        if getattr(moment, "score", None) is not None:
+            meta.append(f"score {moment.score:.2f}")
+        if meta:
+            st.caption(" · ".join(meta))
+        link = youtube_url_at(source_url, start)
+        if link:
+            st.markdown(f"[▶ Jump to {format_timestamp(start)}]({link})")
+        if getattr(moment, "reason", ""):
+            st.write(moment.reason)
+
+
+def render_chapter(chapter, source_url: str) -> None:
+    """Render one chapter as a clickable timestamped line."""
+    start = getattr(chapter, "start", None)
+    link = youtube_url_at(source_url, start)
+    stamp = f"[{format_timestamp(start)}]({link})" if link else f"`{format_timestamp(start)}`"
+    summary = f" — {chapter.summary}" if getattr(chapter, "summary", "") else ""
+    st.markdown(f"{stamp} **{chapter.title}**{summary}")
 
 
 init_state()
@@ -263,6 +296,22 @@ with decision_col:
     render_text_card("Key Decisions", result["key_decisions"])
 with question_col:
     render_text_card("Open Questions", result["open_questions"])
+
+source_url = result.get("source", "")
+
+moments = result.get("moments") or []
+if moments:
+    st.divider()
+    st.subheader("Key Moments")
+    st.caption("Ranked, clip-worthy moments — click to jump to the source.")
+    for moment in moments:
+        render_moment(moment, source_url)
+
+chapters = result.get("chapters") or []
+if chapters:
+    with st.expander("Chapters", expanded=False):
+        for chapter in chapters:
+            render_chapter(chapter, source_url)
 
 st.divider()
 st.subheader("Chat with your meeting")

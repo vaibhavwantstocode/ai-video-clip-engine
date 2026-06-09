@@ -13,6 +13,8 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
   isolated environment so it never clashes with the main app's dependencies
 - Meeting title and summary generation with Mistral
 - Action item, decision, and open-question extraction
+- Topical chapter detection and ranked, clip-worthy "Key Moments" with hook
+  titles, speakers, and clickable timestamps
 - Transcript-grounded Q&A using LangChain, Chroma, and HuggingFace embeddings,
   with clickable timestamped citations (deep-link into YouTube at the moment)
 - LangGraph state-graph orchestration backbone (see `docs/architecture.md`)
@@ -26,7 +28,9 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
 Input video/audio
   -> audio download/conversion
   -> transcription (timestamped segments)
+  -> optional speaker diarization (isolated service)
   -> title, summary, and extraction chains
+  -> chapter + clip-moment detection
   -> segment chunking and embeddings (timestamps preserved)
   -> Chroma vector store
   -> RAG chat over transcript context with cited timestamps
@@ -49,6 +53,7 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   ├── transcript.py       # Timestamped Transcript / segment model
 │   ├── transcriber.py      # Local faster-whisper transcription
 │   ├── diarizer.py         # Client for the isolated diarization service
+│   ├── moments.py          # Chapter + clip-moment (hook) detection
 │   ├── extractor.py        # Action item, decision, question extraction
 │   ├── rag_engine.py       # RAG chain construction and Q&A
 │   ├── summarizer.py       # Summary and title generation

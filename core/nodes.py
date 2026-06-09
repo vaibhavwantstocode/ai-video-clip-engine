@@ -16,6 +16,7 @@ from typing import Callable
 
 from core.diarizer import assign_speakers, diarization_available, diarize
 from core.extractor import extract_action_items, extract_key_decisions, extract_questions
+from core.moments import detect_chapters, detect_moments
 from core.rag_engine import build_rag_chain
 from core.state import PipelineState
 from core.summarizer import generate_title, summarize
@@ -134,6 +135,22 @@ def extract_node(state: PipelineState) -> dict:
         "key_decisions": key_decisions,
         "open_questions": open_questions,
     }
+
+
+def chapters_node(state: PipelineState) -> dict:
+    """Detect topical chapters (optional stage)."""
+    value, error = _run_optional(state, "chapters", lambda: detect_chapters(state["transcript"]))
+    if error:
+        return {"chapters": [], "errors": {"chapters": error}}
+    return {"chapters": value}
+
+
+def moments_node(state: PipelineState) -> dict:
+    """Detect ranked, clip-worthy moments (optional stage)."""
+    value, error = _run_optional(state, "moments", lambda: detect_moments(state["transcript"]))
+    if error:
+        return {"moments": [], "errors": {"moments": error}}
+    return {"moments": value}
 
 
 def index_node(state: PipelineState) -> dict:

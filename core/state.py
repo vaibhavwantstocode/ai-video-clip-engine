@@ -59,6 +59,8 @@ class PipelineState(TypedDict, total=False):
     action_items: str
     key_decisions: str
     open_questions: str
+    chapters: list[Any]
+    moments: list[Any]
     rag_chain: Optional[Any]
 
     # --- Bookkeeping (accumulated via reducers) ---
