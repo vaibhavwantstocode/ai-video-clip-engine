@@ -27,6 +27,10 @@ def download_youtube_audio(url :str) ->str:
         ],
         "ffmpeg_location": FFMPEG_EXECUTABLE,
         "quiet": True,
+        # Keep downloaded filenames ASCII-safe; titles often contain characters
+        # (e.g. the fullwidth pipe in "Channel ｜ Episode") that break Windows
+        # paths and legacy-codepage console output.
+        "restrictfilenames": True,
     }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)

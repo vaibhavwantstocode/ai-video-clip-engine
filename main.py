@@ -1,5 +1,8 @@
 from dotenv import load_dotenv
 
+from utils.runtime import enable_utf8_output
+
+enable_utf8_output()
 load_dotenv()
 
 from core.pipeline import run_pipeline
