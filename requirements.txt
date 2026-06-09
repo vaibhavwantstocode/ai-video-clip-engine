@@ -8,9 +8,11 @@ imageio-ffmpeg>=0.5.1
 
 # Speech-to-text (local, with word-level timestamps)
 faster-whisper>=1.0.3
-torch>=2.2.0
-torchaudio>=2.2.0
+torch>=2.2.0  # used by sentence-transformers embeddings/reranker
 # openai-whisper retired in favour of faster-whisper (CTranslate2 backend)
+
+# Speaker diarization runs in an ISOLATED venv (pyannote needs an older torch).
+# It is NOT installed here — see services/diarization/requirements.txt and README.
 
 # LLM orchestration
 langchain>=0.2.0

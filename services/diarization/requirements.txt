@@ -1,0 +1,14 @@
+# Isolated dependencies for the speaker-diarization worker.
+#
+# These are installed into a SEPARATE virtual environment, NOT the main app's,
+# because pyannote.audio 3.x needs an older torch/torchaudio (torchaudio 2.9+
+# removed APIs it relies on) that conflicts with the main app's newer torch.
+# Keeping them isolated lets the main app stay on its current stack.
+#
+# torch/torchaudio from PyPI are CPU builds on Windows by default.
+
+torch==2.8.0
+torchaudio==2.8.0
+pyannote.audio>=3.1,<4
+# pyannote 3.x calls hf_hub_download(use_auth_token=...), removed in hub 1.0.
+huggingface_hub>=0.23,<1.0

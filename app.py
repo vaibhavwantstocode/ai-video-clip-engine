@@ -90,6 +90,7 @@ st.markdown(
 PIPELINE_STAGES = [
     ("audio", "Audio processing"),
     ("transcript", "Transcription"),
+    ("diarize", "Speaker diarization"),
     ("title", "Title generation"),
     ("summary", "Summarization"),
     ("extract", "Information extraction"),

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from core.diarizer import assign_speakers, diarization_available, diarize
 from core.extractor import extract_action_items, extract_key_decisions, extract_questions
 from core.rag_engine import build_rag_chain
 from core.state import PipelineState
@@ -75,6 +76,24 @@ def transcribe_node(state: PipelineState) -> dict:
             "fatal": f"transcript: {exc}",
         }
     return {**updates, **_notify(state, "transcript", "done"), "transcript": transcript}
+
+
+def diarize_node(state: PipelineState) -> dict:
+    """Attach speaker labels to the transcript via the isolated service.
+
+    Optional: if diarization is not configured the stage is skipped (not an
+    error) and the transcript passes through unchanged.
+    """
+    if not diarization_available():
+        return _notify(state, "diarize", "skipped")
+
+    transcript = state["transcript"]
+    value, error = _run_optional(
+        state, "diarize", lambda: assign_speakers(transcript, diarize(state["audio_path"]))
+    )
+    if error:
+        return {"errors": {"diarize": error}}
+    return {"transcript": value}
 
 
 def title_node(state: PipelineState) -> dict:

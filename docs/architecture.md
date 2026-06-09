@@ -16,11 +16,21 @@ All ingestion work runs through a single LangGraph `StateGraph`. A typed
 update that LangGraph merges into the state.
 
 ```
-ingest ─► transcribe ─► (chapters) ─► (detect_hooks) ─► (curate_clips) ─► (render) ─► index
- det.       det.            det.          heuristic+LLM      AGENT            det.       det.
+ingest ─► transcribe ─► diarize ─► (chapters) ─► (detect_hooks) ─► (curate_clips) ─► (render) ─► index
+ det.       det.          det.        det.          heuristic+LLM       AGENT            det.       det.
 ```
 
 (Nodes in parentheses arrive in later milestones.)
+
+### Isolated diarization service
+
+`diarize` is special: pyannote.audio needs an older, conflicting `torch` build,
+so it runs in its **own virtual environment** under `services/diarization` and
+is invoked as a subprocess (JSON over stdout). The main app imports no
+torch/pyannote for diarization — see [core/diarizer.py](../core/diarizer.py) and
+[services/diarization/README.md](../services/diarization/README.md). Diarization
+is optional: with no token/service configured the node is skipped and the rest
+of the pipeline is unaffected.
 
 ### Deterministic nodes vs. agentic nodes
 
@@ -65,6 +75,8 @@ invokes it, and adapts the final state back to that dict — so `app.py`,
 | `core/pipeline.py` | Backward-compatible facade over the graph |
 | `core/transcript.py` | Timestamped `Transcript` / segment model |
 | `core/transcriber.py` | Local faster-whisper transcription |
+| `core/diarizer.py` | Client for the isolated diarization service + speaker assignment |
+| `services/diarization/` | Isolated pyannote worker (own venv) |
 | `core/vector_store.py` | Chroma index with timestamped chunk metadata |
 | `core/rag_engine.py` | Reranked, grounded Q&A with cited timestamps |
 | `utils/` | Audio acquisition, ffmpeg, retries, validation |
@@ -73,8 +85,8 @@ invokes it, and adapts the final state back to that dict — so `app.py`,
 
 | Milestone | Adds |
 | --- | --- |
-| **M0** (current) | Migrate the existing linear pipeline onto the LangGraph backbone, at parity |
-| M1 | Speaker diarization node (local pyannote) |
+| M0 | Migrate the existing linear pipeline onto the LangGraph backbone, at parity ✅ |
+| M1 | Speaker diarization node (local pyannote, isolated service) ✅ |
 | M2 | Chapter/segment + hook-detection nodes |
 | M3 | `curate_clips` agent + ffmpeg `render` node |
 | M4 | Cross-video knowledge graph + `research_agent` |

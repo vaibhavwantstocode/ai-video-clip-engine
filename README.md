@@ -9,6 +9,8 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
 - Local, language-agnostic transcription with faster-whisper, including
   word-level timestamps (no paid speech API; handles English, Hindi/Hinglish,
   and more via auto-detect)
+- Optional local speaker diarization (who-said-what) via pyannote, run in an
+  isolated environment so it never clashes with the main app's dependencies
 - Meeting title and summary generation with Mistral
 - Action item, decision, and open-question extraction
 - Transcript-grounded Q&A using LangChain, Chroma, and HuggingFace embeddings,
@@ -46,6 +48,7 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   ├── pipeline.py         # Backward-compatible facade over the graph
 │   ├── transcript.py       # Timestamped Transcript / segment model
 │   ├── transcriber.py      # Local faster-whisper transcription
+│   ├── diarizer.py         # Client for the isolated diarization service
 │   ├── extractor.py        # Action item, decision, question extraction
 │   ├── rag_engine.py       # RAG chain construction and Q&A
 │   ├── summarizer.py       # Summary and title generation
@@ -55,8 +58,10 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   ├── media_links.py      # YouTube timestamp deep-link helpers
 │   ├── retrying.py         # Retry helpers for external calls
 │   └── validation.py       # Input and environment validation
-└── docs/
-    └── architecture.md     # Design, agentic rationale, and roadmap
+├── docs/
+│   └── architecture.md     # Design, agentic rationale, and roadmap
+└── services/
+    └── diarization/        # Isolated pyannote worker (own venv) + setup README
 ```
 
 ## Setup
@@ -121,7 +126,8 @@ You can also provide `SMOKE_TEST_SOURCE` and `SMOKE_TEST_LANGUAGE` in your envir
 
 - There is no automated evaluation suite yet.
 - Long-running jobs execute inside the Streamlit request flow.
-- Speaker diarization (who-said-what labels) is not yet implemented.
+- Speaker diarization requires the one-time isolated-venv setup in
+  `services/diarization/README.md`; without it, diarization is skipped.
 
 These are the next production-hardening targets.
 
