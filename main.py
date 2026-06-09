@@ -4,6 +4,8 @@ load_dotenv()
 
 from core.pipeline import run_pipeline
 from core.rag_engine import ask_question
+from core.transcript import format_timestamp
+from utils.media_links import youtube_url_at
 
 
 def _print_stage(stage: str, state: str) -> None:
@@ -52,7 +54,13 @@ if __name__ == "__main__":
         print(f"\nAssistant: {response['answer']}")
         sources = response.get("sources", [])
         if sources:
-            chunk_refs = ", ".join(f"chunk {s.get('chunk_index')}" for s in sources)
-            print(f"Sources: {chunk_refs}\n")
+            print("Sources:")
+            for s in sources:
+                start = s.get("start_time")
+                stamp = format_timestamp(start) if start is not None else "--:--"
+                link = youtube_url_at(result.get("source", ""), start)
+                suffix = f"  {link}" if link else ""
+                print(f"  [{stamp}] chunk {s.get('chunk_index')}{suffix}")
+            print()
         else:
             print()

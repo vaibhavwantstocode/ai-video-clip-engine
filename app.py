@@ -7,6 +7,8 @@ load_dotenv()
 
 from core.pipeline import run_pipeline
 from core.rag_engine import ask_question
+from core.transcript import format_timestamp
+from utils.media_links import youtube_url_at
 
 
 st.set_page_config(
@@ -136,6 +138,46 @@ def render_text_card(title: str, body: str) -> None:
         st.markdown(body or "Unavailable")
 
 
+def _timestamp_label(start, end) -> str:
+    if start is None:
+        return ""
+    if end is not None:
+        return f"{format_timestamp(start)}–{format_timestamp(end)}"
+    return format_timestamp(start)
+
+
+def render_source(src: dict, source_url: str) -> None:
+    """Render a single cited transcript chunk with its timestamp/speaker/link."""
+    start = src.get("start_time")
+    stamp = _timestamp_label(start, src.get("end_time"))
+    header = f"{stamp} · chunk {src.get('chunk_index')}" if stamp else f"chunk {src.get('chunk_index')}"
+    with st.expander(f"Source · {header}"):
+        link = youtube_url_at(source_url, start)
+        if link:
+            st.markdown(f"[▶ Jump to {format_timestamp(start)}]({link})")
+        speakers = src.get("speakers")
+        if speakers:
+            st.caption(f"Speaker(s): {speakers}")
+        st.write(src.get("preview", ""))
+
+
+def render_transcript(transcript, source_url: str) -> None:
+    """Show the transcript as timestamped lines (clickable on YouTube), with a
+    plain-text fallback when no segment timestamps are available."""
+    segments = getattr(transcript, "segments", None)
+    if not segments:
+        st.text_area("Transcript", transcript, height=320, label_visibility="collapsed")
+        return
+    lines = []
+    for seg in segments:
+        link = youtube_url_at(source_url, seg.start)
+        stamp = f"[`{format_timestamp(seg.start)}`]({link})" if link else f"`{format_timestamp(seg.start)}`"
+        speaker = f"**{seg.speaker}:** " if getattr(seg, "speaker", None) else ""
+        lines.append(f"{stamp} {speaker}{seg.text}")
+    with st.container(height=320):
+        st.markdown("\n\n".join(lines))
+
+
 init_state()
 
 with st.sidebar:
@@ -211,7 +253,7 @@ with summary_col:
     render_text_card("Summary", result["summary"])
 with transcript_col:
     with st.expander("Full transcript", expanded=False):
-        st.text_area("Transcript", result["transcript"], height=300, label_visibility="collapsed")
+        render_transcript(result["transcript"], result.get("source", ""))
 
 action_col, decision_col, question_col = st.columns(3, gap="medium")
 with action_col:
@@ -232,8 +274,7 @@ else:
         with st.chat_message(message["role"]):
             st.write(message["content"])
             for src in message.get("sources", []) or []:
-                with st.expander(f"Source · chunk {src.get('chunk_index')}"):
-                    st.write(src.get("preview", ""))
+                render_source(src, result.get("source", ""))
 
     user_question = st.chat_input("Ask anything about the meeting transcript")
     if user_question:
@@ -247,8 +288,7 @@ else:
             sources = response.get("sources", [])
             st.write(answer)
             for src in sources:
-                with st.expander(f"Source · chunk {src.get('chunk_index')}"):
-                    st.write(src.get("preview", ""))
+                render_source(src, result.get("source", ""))
         st.session_state.chat_history.append(
             {"role": "assistant", "content": answer, "sources": sources}
         )

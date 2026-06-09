@@ -5,12 +5,15 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
 ## Features
 
 - YouTube or local audio/video ingestion
-- Audio conversion and chunking with FFmpeg and pydub
-- English transcription with local Whisper
-- Hinglish speech-to-text translation with Sarvam AI
+- Audio conversion with FFmpeg and pydub
+- Local, language-agnostic transcription with faster-whisper, including
+  word-level timestamps (no paid speech API; handles English, Hindi/Hinglish,
+  and more via auto-detect)
 - Meeting title and summary generation with Mistral
 - Action item, decision, and open-question extraction
-- Transcript-grounded Q&A using LangChain, Chroma, and HuggingFace embeddings
+- Transcript-grounded Q&A using LangChain, Chroma, and HuggingFace embeddings,
+  with clickable timestamped citations (deep-link into YouTube at the moment)
+- LangGraph state-graph orchestration backbone (see `docs/architecture.md`)
 - Streamlit interface plus a CLI pipeline
 - Request validation for media paths, FFmpeg, language choices, and API keys
 - Retry handling for external calls and cleanup of generated audio artifacts
@@ -20,12 +23,13 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
 ```text
 Input video/audio
   -> audio download/conversion
-  -> audio chunking
-  -> transcription
+  -> transcription (timestamped segments)
   -> title, summary, and extraction chains
-  -> transcript chunking and embeddings
+  -> segment chunking and embeddings (timestamps preserved)
   -> Chroma vector store
-  -> RAG chat over transcript context
+  -> RAG chat over transcript context with cited timestamps
+
+Orchestrated as a LangGraph state graph — see docs/architecture.md.
 ```
 
 ## Project Structure
@@ -36,16 +40,23 @@ Input video/audio
 ├── main.py                 # CLI entry point
 ├── test.py                 # Manual smoke-test script
 ├── core/
+│   ├── state.py            # Typed PipelineState contract
+│   ├── nodes.py            # Graph nodes wrapping each pipeline step
+│   ├── graph.py            # Assembles the LangGraph StateGraph
+│   ├── pipeline.py         # Backward-compatible facade over the graph
+│   ├── transcript.py       # Timestamped Transcript / segment model
+│   ├── transcriber.py      # Local faster-whisper transcription
 │   ├── extractor.py        # Action item, decision, question extraction
-│   ├── pipeline.py         # Validated, fault-tolerant pipeline runner
 │   ├── rag_engine.py       # RAG chain construction and Q&A
 │   ├── summarizer.py       # Summary and title generation
-│   ├── transcriber.py      # Whisper and Sarvam transcription
-│   └── vector_store.py     # Chroma vector store helpers
-└── utils/
-    ├── audio_processor.py  # YouTube download, conversion, and chunking
-    ├── retrying.py         # Retry helpers for external calls
-    └── validation.py       # Input and environment validation
+│   └── vector_store.py     # Chroma vector store with timestamp metadata
+├── utils/
+│   ├── audio_processor.py  # YouTube download and WAV conversion
+│   ├── media_links.py      # YouTube timestamp deep-link helpers
+│   ├── retrying.py         # Retry helpers for external calls
+│   └── validation.py       # Input and environment validation
+└── docs/
+    └── architecture.md     # Design, agentic rationale, and roadmap
 ```
 
 ## Setup
@@ -104,16 +115,13 @@ You can also provide `SMOKE_TEST_SOURCE` and `SMOKE_TEST_LANGUAGE` in your envir
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `MISTRAL_API_KEY` | Yes | Powers summary, extraction, title generation, and RAG answers |
-| `SARVAM_API_KEY` | Only for Hinglish | Enables Sarvam speech-to-text translation |
-| `SARVAM_STT_MODEL` | No | Sarvam model name, defaults to `saaras:v2.5` |
-| `WHISPER_MODEL` | No | Whisper model name, defaults to `small` |
+| `WHISPER_MODEL` | No | faster-whisper model size, defaults to `small` (`tiny`/`base`/`small`/`medium`/`large-v3`) |
 
 ## Current Limitations
 
-- RAG indexing currently uses a shared local Chroma collection.
 - There is no automated evaluation suite yet.
 - Long-running jobs execute inside the Streamlit request flow.
-- Transcript chunks do not yet include timestamps or speaker labels.
+- Speaker diarization (who-said-what labels) is not yet implemented.
 
 These are the next production-hardening targets.
 
