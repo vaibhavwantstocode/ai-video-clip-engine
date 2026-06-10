@@ -131,6 +131,10 @@ You can also provide `SMOKE_TEST_SOURCE` and `SMOKE_TEST_LANGUAGE` in your envir
 
 - There is no automated evaluation suite yet.
 - Long-running jobs execute inside the Streamlit request flow.
+- YouTube may block downloads with a bot check. Keeping `yt-dlp` updated
+  (`pip install -U yt-dlp`) usually fixes it; otherwise set
+  `YTDLP_COOKIES_FROM_BROWSER` (or `YTDLP_COOKIES_FILE`) in `.env` to use your
+  logged-in browser cookies.
 - Speaker diarization requires the one-time isolated-venv setup in
   `services/diarization/README.md`; without it, diarization is skipped.
 

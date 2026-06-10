@@ -1,7 +1,7 @@
 # Python >= 3.10 recommended
 
 # Audio / video acquisition
-yt-dlp>=2024.4.9
+yt-dlp>=2026.6.9  # YouTube anti-bot changes often; keep yt-dlp current
 pydub>=0.25.1
 ffmpeg-python>=0.2.0
 imageio-ffmpeg>=0.5.1

@@ -12,6 +12,28 @@ os.makedirs(DOWNLOAD_DIR,exist_ok = True)
 FFMPEG_EXECUTABLE = ensure_ffmpeg_on_path()
 AudioSegment.converter = FFMPEG_EXECUTABLE
 
+def _cookie_opts() -> dict:
+    """yt-dlp cookie options from the environment, to bypass YouTube's bot check.
+
+    Set one of:
+    - ``YTDLP_COOKIES_FROM_BROWSER`` = ``chrome`` | ``edge`` | ``firefox`` | ...
+    - ``YTDLP_COOKIES_FILE`` = path to an exported cookies.txt
+    """
+    opts: dict = {}
+    browser = os.getenv("YTDLP_COOKIES_FROM_BROWSER")
+    if browser:
+        opts["cookiesfrombrowser"] = (browser.strip().lower(),)
+    cookie_file = os.getenv("YTDLP_COOKIES_FILE")
+    if cookie_file:
+        opts["cookiefile"] = cookie_file
+    return opts
+
+
+def _is_bot_block(message: str) -> bool:
+    lowered = message.lower()
+    return "sign in to confirm" in lowered or "not a bot" in lowered or "confirm you" in lowered
+
+
 @retry_external_call
 def download_youtube_audio(url :str) ->str:
     output_path = os.path.join(DOWNLOAD_DIR, "%(title)s.%(ext)s")
@@ -31,11 +53,21 @@ def download_youtube_audio(url :str) ->str:
         # (e.g. the fullwidth pipe in "Channel ｜ Episode") that break Windows
         # paths and legacy-codepage console output.
         "restrictfilenames": True,
+        **_cookie_opts(),
     }
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        filename = ydl.prepare_filename(info).replace(".webm", ".wav").replace(".m4a", ".wav")
-    return filename
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            filename = ydl.prepare_filename(info).replace(".webm", ".wav").replace(".m4a", ".wav")
+        return filename
+    except yt_dlp.utils.DownloadError as exc:
+        if _is_bot_block(str(exc)) and not _cookie_opts():
+            raise RuntimeError(
+                "YouTube blocked the download with a bot check. Set "
+                "YTDLP_COOKIES_FROM_BROWSER=chrome|edge|firefox (or YTDLP_COOKIES_FILE) "
+                "in your .env to use your logged-in browser cookies, then retry."
+            ) from exc
+        raise
 
 
 
