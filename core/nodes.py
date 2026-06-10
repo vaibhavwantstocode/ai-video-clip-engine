@@ -162,6 +162,9 @@ def index_node(state: PipelineState) -> dict:
             state["transcript"],
             session_id=state["session_id"],
             source=state.get("source", ""),
+            summary=state.get("summary", ""),
+            chapters=state.get("chapters"),
+            moments=state.get("moments"),
         ),
     )
     if error:

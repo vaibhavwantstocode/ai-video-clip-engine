@@ -44,6 +44,10 @@ LLM reasoning is therefore isolated to:
 
 - **`curate_clips`** — given candidate moments, decide which become clips, set
   their boundaries, and generate titles/hooks/captions.
+- **chat routing** (`core/qa_router.py`) — an LLM classifies each chat question
+  as *local* (answer from a few retrieved chunks) or *global* (themes, "list all
+  X", "10 teachings"), routing the latter to a whole-transcript map-reduce so
+  aggregation/synthesis questions actually work.
 - **`research_agent`** (cross-video, later) — plan multi-step retrieval over the
   knowledge graph to answer questions spanning many videos.
 
@@ -77,6 +81,7 @@ invokes it, and adapts the final state back to that dict — so `app.py`,
 | `core/transcriber.py` | Local faster-whisper transcription |
 | `core/diarizer.py` | Client for the isolated diarization service + speaker assignment |
 | `core/moments.py` | LLM-backed chapter and clip-moment detection |
+| `core/qa_router.py` | Chat routing: local retrieval vs whole-transcript map-reduce |
 | `services/diarization/` | Isolated pyannote worker (own venv) |
 | `core/vector_store.py` | Chroma index with timestamped chunk metadata |
 | `core/rag_engine.py` | Reranked, grounded Q&A with cited timestamps |
