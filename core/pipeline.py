@@ -39,7 +39,7 @@ def run_pipeline(source: str, language: str = "english", callback: PipelineCallb
     }
 
     final = get_graph().invoke(initial)
-    audio_path = final.get("audio_path")
+    cleanup_paths = [final.get("media_path"), final.get("audio_path")]
 
     try:
         if final.get("fatal"):
@@ -55,8 +55,9 @@ def run_pipeline(source: str, language: str = "english", callback: PipelineCallb
             "open_questions": final.get("open_questions"),
             "chapters": final.get("chapters", []),
             "moments": final.get("moments", []),
+            "clips": final.get("clips", []),
             "rag_chain": final.get("rag_chain"),
             "errors": final.get("errors", {}),
         }
     finally:
-        cleanup_audio_artifacts(audio_path)
+        cleanup_audio_artifacts(cleanup_paths)

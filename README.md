@@ -15,6 +15,8 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
 - Action item, decision, and open-question extraction
 - Topical chapter detection and ranked, clip-worthy "Key Moments" with hook
   titles, speakers, and clickable timestamps
+- Automatic rendering of the top moments into vertical 9:16 short-form clips
+  (blurred background, burned-in captions) ready to download/share
 - Transcript-grounded Q&A using LangChain, Chroma, and HuggingFace embeddings,
   with clickable timestamped citations (deep-link into YouTube at the moment)
 - LangGraph state-graph orchestration backbone (see `docs/architecture.md`)
@@ -31,6 +33,7 @@ Input video/audio
   -> optional speaker diarization (isolated service)
   -> title, summary, and extraction chains
   -> chapter + clip-moment detection
+  -> render top moments into vertical 9:16 captioned clips
   -> segment chunking and embeddings (timestamps preserved)
   -> Chroma vector store
   -> RAG chat over transcript context with cited timestamps
@@ -54,6 +57,7 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   ├── transcriber.py      # Local faster-whisper transcription
 │   ├── diarizer.py         # Client for the isolated diarization service
 │   ├── moments.py          # Chapter + clip-moment (hook) detection
+│   ├── clipper.py          # ffmpeg render of vertical captioned clips
 │   ├── extractor.py        # Action item, decision, question extraction
 │   ├── rag_engine.py       # RAG chain construction and Q&A
 │   ├── summarizer.py       # Summary and title generation

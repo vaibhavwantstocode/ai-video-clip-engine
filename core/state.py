@@ -52,6 +52,7 @@ class PipelineState(TypedDict, total=False):
     callback: Optional[StageCallback]
 
     # --- Artifacts produced by nodes ---
+    media_path: Optional[str]
     audio_path: Optional[str]
     transcript: Optional[Transcript]
     title: str
@@ -61,6 +62,7 @@ class PipelineState(TypedDict, total=False):
     open_questions: str
     chapters: list[Any]
     moments: list[Any]
+    clips: list[Any]
     rag_chain: Optional[Any]
 
     # --- Bookkeeping (accumulated via reducers) ---

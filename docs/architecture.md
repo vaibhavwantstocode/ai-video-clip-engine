@@ -16,8 +16,8 @@ All ingestion work runs through a single LangGraph `StateGraph`. A typed
 update that LangGraph merges into the state.
 
 ```
-ingest ─► transcribe ─► diarize ─► chapters ─► moments ─► (curate_clips) ─► (render) ─► index
- det.       det.          det.        LLM         LLM          AGENT            det.       det.
+ingest ─► transcribe ─► diarize ─► chapters ─► moments ─► render ─► index
+ det.       det.          det.        LLM         LLM        det.      det.
 ```
 
 (Nodes in parentheses arrive in later milestones.)
@@ -81,6 +81,7 @@ invokes it, and adapts the final state back to that dict — so `app.py`,
 | `core/transcriber.py` | Local faster-whisper transcription |
 | `core/diarizer.py` | Client for the isolated diarization service + speaker assignment |
 | `core/moments.py` | LLM-backed chapter and clip-moment detection |
+| `core/clipper.py` | ffmpeg render: cut moments into vertical captioned clips |
 | `core/qa_router.py` | Chat routing: local retrieval vs whole-transcript map-reduce |
 | `services/diarization/` | Isolated pyannote worker (own venv) |
 | `core/vector_store.py` | Chroma index with timestamped chunk metadata |
@@ -94,5 +95,6 @@ invokes it, and adapts the final state back to that dict — so `app.py`,
 | M0 | Migrate the existing linear pipeline onto the LangGraph backbone, at parity ✅ |
 | M1 | Speaker diarization node (local pyannote, isolated service) ✅ |
 | M2 | Chapter detection + clip-moment (hook) detection nodes ✅ |
-| M3 | `curate_clips` agent + ffmpeg `render` node |
+| M3a | ffmpeg `render` node: vertical 9:16 captioned clips ✅ |
+| M3b–d | Speaker-tracked reframe, caption styling, `curate_clips` agent |
 | M4 | Cross-video knowledge graph + `research_agent` |

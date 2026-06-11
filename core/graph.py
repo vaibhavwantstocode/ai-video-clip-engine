@@ -7,7 +7,7 @@ Flow::
                   └─────────► transcribe ──(fatal?)──► END
                                           └─────────► diarize
                                                        └─► title ─► summary ─► extract
-                                                            └─► chapters ─► moments ─► index ──► END
+                                                            └─► chapters ─► moments ─► render ─► index ──► END
 
 ``ingest`` and ``transcribe`` are hard stages: if either records a ``fatal``
 message the graph routes straight to the end, skipping the remaining stages.
@@ -28,6 +28,7 @@ from core.nodes import (
     index_node,
     ingest_node,
     moments_node,
+    render_node,
     summary_node,
     title_node,
     transcribe_node,
@@ -56,6 +57,7 @@ def build_graph():
     graph.add_node("extract", extract_node)
     graph.add_node("chapters", chapters_node)
     graph.add_node("moments", moments_node)
+    graph.add_node("render", render_node)
     graph.add_node("index", index_node)
 
     graph.add_edge(START, "ingest")
@@ -66,7 +68,8 @@ def build_graph():
     graph.add_edge("summary", "extract")
     graph.add_edge("extract", "chapters")
     graph.add_edge("chapters", "moments")
-    graph.add_edge("moments", "index")
+    graph.add_edge("moments", "render")
+    graph.add_edge("render", "index")
     graph.add_edge("index", END)
 
     return graph.compile()

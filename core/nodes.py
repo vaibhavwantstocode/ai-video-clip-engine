@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from core.clipper import render_clips
 from core.diarizer import assign_speakers, diarization_available, diarize
 from core.extractor import extract_action_items, extract_key_decisions, extract_questions
 from core.moments import detect_chapters, detect_moments
@@ -53,13 +54,18 @@ def _run_optional(state: PipelineState, stage: str, fn: Callable[[], object]):
 
 
 def ingest_node(state: PipelineState) -> dict:
-    """Acquire the source and produce a single WAV path (hard stage)."""
+    """Acquire the source video and derive the transcription WAV (hard stage)."""
     updates = _notify(state, "audio", "active")
     try:
-        audio_path = process_input(state["source"])
+        media_path, audio_path = process_input(state["source"])
     except Exception as exc:
         return {**updates, **_notify(state, "audio", "failed"), "audio_path": None, "fatal": f"audio: {exc}"}
-    return {**updates, **_notify(state, "audio", "done"), "audio_path": audio_path}
+    return {
+        **updates,
+        **_notify(state, "audio", "done"),
+        "media_path": media_path,
+        "audio_path": audio_path,
+    }
 
 
 def transcribe_node(state: PipelineState) -> dict:
@@ -151,6 +157,21 @@ def moments_node(state: PipelineState) -> dict:
     if error:
         return {"moments": [], "errors": {"moments": error}}
     return {"moments": value}
+
+
+def render_node(state: PipelineState) -> dict:
+    """Render the top moments into shareable clip files (optional stage)."""
+    media = state.get("media_path")
+    moments = state.get("moments") or []
+    if not media or not moments:
+        return _notify(state, "render", "skipped")
+
+    transcript = state.get("transcript")
+    segments = transcript.segments if transcript is not None else []
+    value, error = _run_optional(state, "render", lambda: render_clips(media, moments, segments))
+    if error:
+        return {"clips": [], "errors": {"render": error}}
+    return {"clips": value}
 
 
 def index_node(state: PipelineState) -> dict:

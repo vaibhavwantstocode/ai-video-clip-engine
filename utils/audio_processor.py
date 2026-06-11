@@ -1,7 +1,8 @@
-import yt_dlp
-from pydub import AudioSegment
 import os
+import subprocess
 from pathlib import Path
+
+import yt_dlp
 
 from utils.ffmpeg_tools import ensure_ffmpeg_on_path
 from utils.retrying import retry_external_call
@@ -10,7 +11,6 @@ DOWNLOAD_DIR = "downloads"
 os.makedirs(DOWNLOAD_DIR,exist_ok = True)
 
 FFMPEG_EXECUTABLE = ensure_ffmpeg_on_path()
-AudioSegment.converter = FFMPEG_EXECUTABLE
 
 def _cookie_opts() -> dict:
     """yt-dlp cookie options from the environment, to bypass YouTube's bot check.
@@ -35,18 +35,14 @@ def _is_bot_block(message: str) -> bool:
 
 
 @retry_external_call
-def download_youtube_audio(url :str) ->str:
+def download_youtube_video(url: str) -> str:
+    """Download the full video (merged to mp4) so we can both transcribe it and
+    cut clips from it later. Returns the local video path."""
     output_path = os.path.join(DOWNLOAD_DIR, "%(title)s.%(ext)s")
     ydl_opts = {
-        "format": "bestaudio/best",
+        "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best",
+        "merge_output_format": "mp4",
         "outtmpl": output_path,
-        "postprocessors": [
-            {
-                "key": "FFmpegExtractAudio",
-                "preferredcodec": "wav",
-                "preferredquality": "192",
-            }
-        ],
         "ffmpeg_location": FFMPEG_EXECUTABLE,
         "quiet": True,
         # Keep downloaded filenames ASCII-safe; titles often contain characters
@@ -58,8 +54,7 @@ def download_youtube_audio(url :str) ->str:
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=True)
-            filename = ydl.prepare_filename(info).replace(".webm", ".wav").replace(".m4a", ".wav")
-        return filename
+            prepared = ydl.prepare_filename(info)
     except yt_dlp.utils.DownloadError as exc:
         if _is_bot_block(str(exc)) and not _cookie_opts():
             raise RuntimeError(
@@ -69,49 +64,46 @@ def download_youtube_audio(url :str) ->str:
             ) from exc
         raise
 
+    # After merge the real file is the .mp4; fall back to whatever was prepared.
+    merged = os.path.splitext(prepared)[0] + ".mp4"
+    return merged if os.path.exists(merged) else prepared
+
 
 
 def convert_to_wav(input_path: str) -> str:
-    """Convert any audio/video file to WAV format using pydub."""
+    """Extract a 16 kHz mono WAV from any audio/video file using ffmpeg.
+
+    Uses ffmpeg directly (not pydub) so no separate ffprobe binary is required —
+    the bundled ffmpeg ships without ffprobe, which pydub needs for non-WAV input.
+    """
     output_path = os.path.splitext(input_path)[0] + "_converted.wav"
-    audio = AudioSegment.from_file(input_path)
-    audio = audio.set_channels(1).set_frame_rate(16000) #16khz
-    audio.export(output_path, format="wav")
+    subprocess.run(
+        [FFMPEG_EXECUTABLE, "-y", "-hide_banner", "-loglevel", "error",
+         "-i", input_path, "-vn", "-ac", "1", "-ar", "16000", output_path],
+        check=True,
+    )
     return output_path
 
 
+def process_input(source: str) -> tuple[str, str]:
+    """Acquire the source and return ``(media_path, audio_wav_path)``.
 
-def chunk_audio(wav_path : str , chunk_minutes : int = 10) -> list:
-    audio = AudioSegment.from_wav(wav_path)
-    chunk_ms = chunk_minutes * 60 * 1000 
-
-    chunks = []
-
-    for i, start in enumerate(range(0,len(audio),chunk_ms)):
-        chunk = audio[start : start + chunk_ms]
-        chunk_path = f"{wav_path}_chunk_{i}.wav"
-        chunk.export(chunk_path , format = "wav")
-
-        chunks.append(chunk_path)
-    
-    return chunks
-
-def process_input(source: str) -> str:
-    """Acquire the source and return a single WAV path ready for transcription.
-
-    faster-whisper handles long audio internally (with VAD), so we no longer
-    pre-chunk; keeping one file preserves absolute timestamps across the whole
-    recording, which the clipping/citation features rely on.
+    ``media_path`` is the original video/audio (downloaded once for URLs, or the
+    local file) used later for cutting clips. ``audio_wav_path`` is a 16 kHz mono
+    WAV derived from it for transcription. faster-whisper handles long audio
+    internally, so we keep one file and preserve absolute timestamps.
     """
     if source.startswith(("http://", "https://")):
-        print("Detected URL. Downloading audio...")
-        wav_path = download_youtube_audio(source)
+        print("Detected URL. Downloading video...")
+        media_path = download_youtube_video(source)
     else:
-        print("Detected local file. Converting to WAV...")
-        wav_path = convert_to_wav(source)
+        print("Detected local file.")
+        media_path = source
 
-    print(f"Audio ready — {wav_path}")
-    return wav_path
+    print("Extracting audio for transcription...")
+    wav_path = convert_to_wav(media_path)
+    print(f"Media ready — {media_path}")
+    return media_path, wav_path
 
 
 def cleanup_audio_artifacts(paths) -> None:

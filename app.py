@@ -1,3 +1,4 @@
+import os
 import time
 
 import streamlit as st
@@ -99,6 +100,7 @@ PIPELINE_STAGES = [
     ("extract", "Information extraction"),
     ("chapters", "Chapter detection"),
     ("moments", "Moment detection"),
+    ("render", "Clip rendering"),
     ("rag", "RAG engine"),
 ]
 
@@ -206,6 +208,34 @@ def render_moment(moment, source_url: str) -> None:
             st.write(moment.reason)
 
 
+def render_clip_file(clip) -> None:
+    """Show a rendered clip: preview, metadata, and a download button."""
+    with st.container(border=True):
+        st.markdown(f"**{clip.title}**")
+        meta = [_timestamp_label(clip.start, clip.end)]
+        if getattr(clip, "speaker", None):
+            meta.append(clip.speaker)
+        meta.append(getattr(clip, "aspect", ""))
+        if getattr(clip, "captioned", False):
+            meta.append("captions")
+        st.caption(" · ".join(m for m in meta if m))
+        try:
+            st.video(clip.path)
+        except Exception:
+            st.warning("Preview unavailable for this clip.")
+        try:
+            with open(clip.path, "rb") as fh:
+                st.download_button(
+                    "Download",
+                    fh.read(),
+                    file_name=os.path.basename(clip.path),
+                    key=f"dl_{clip.path}",
+                    use_container_width=True,
+                )
+        except OSError:
+            pass
+
+
 def render_chapter(chapter, source_url: str) -> None:
     """Render one chapter as a clickable timestamped line."""
     start = getattr(chapter, "start", None)
@@ -309,6 +339,16 @@ if moments:
     st.caption("Ranked, clip-worthy moments — click to jump to the source.")
     for moment in moments:
         render_moment(moment, source_url)
+
+clips = result.get("clips") or []
+if clips:
+    st.divider()
+    st.subheader("Generated Clips")
+    st.caption("Vertical, captioned clips rendered from the top moments — preview or download.")
+    cols = st.columns(len(clips))
+    for col, clip in zip(cols, clips):
+        with col:
+            render_clip_file(clip)
 
 chapters = result.get("chapters") or []
 if chapters:
