@@ -1,0 +1,8 @@
+[
+  {"question": "Who owns the onboarding project and what is the ship date?", "type": "local"},
+  {"question": "Why are users dropping off during setup?", "type": "local"},
+  {"question": "What did they decide about India localization?", "type": "local"},
+  {"question": "What is the main message or philosophy of this meeting?", "type": "global"},
+  {"question": "List all the action items from the meeting.", "type": "global"},
+  {"question": "What did they decide about the marketing budget for TV ads?", "type": "unanswerable"}
+]

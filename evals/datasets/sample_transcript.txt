@@ -1,0 +1,13 @@
+Welcome everyone to the weekly product sync. Today we are deciding the roadmap for the next quarter. The headline decision is that we will ship the new onboarding flow before we touch the billing redesign, because activation is our biggest leak right now. Priya will own the onboarding project and the target ship date is March 15th.
+
+On the data side, we looked at the numbers from last month. Only thirty-eight percent of new users complete the setup wizard, and most of them drop off on the third step where we ask for payment details up front. So the key change is simple: we move payment collection to after the user sees value, not before. That single change is what we expect to move activation the most.
+
+A quick word on engineering. Raj raised a concern that the current pipeline runs everything synchronously, which means a long job can block the whole request. We agreed that moving heavy jobs to a background queue is necessary before launch, otherwise the onboarding flow will feel slow under load. Raj will prototype this with a task queue by the end of next week.
+
+There was an open question about whether we localize onboarding for the India market at launch or wait. We did not resolve it today. Marketing thinks Hindi support could double signups in that segment, but engineering is worried about the testing burden. We will revisit this in next week's sync.
+
+Now, here is the thing I really want everyone to take away. We keep adding features because they are fun to build, but features are not the product. The product is the outcome the user gets. If a feature does not move activation, retention, or revenue, it is a distraction wearing a nice costume. Discipline about what we do not build is more valuable than the next clever idea.
+
+One more point on decisions. A real decision has an owner and a date. If it has neither, it is just a wish. So every item we discussed today has a name and a deadline attached, and we will hold ourselves to them. That is how a team actually moves.
+
+To summarize the action items: Priya owns onboarding, shipping March 15th. Raj prototypes the background queue by end of next week. We deferred the India localization decision to next week. And everyone please stop opening pull requests for features that are not on this roadmap. Thanks all, see you next week.

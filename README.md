@@ -20,6 +20,8 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
 - Transcript-grounded Q&A using LangChain, Chroma, and HuggingFace embeddings,
   with clickable timestamped citations (deep-link into YouTube at the moment)
 - LangGraph state-graph orchestration backbone (see `docs/architecture.md`)
+- Automated LLM-as-judge evaluation suite — RAG faithfulness/relevance triad
+  and a clip-quality rubric (see `evals/`)
 - Streamlit interface plus a CLI pipeline
 - Request validation for media paths, FFmpeg, language choices, and API keys
 - Retry handling for external calls and cleanup of generated audio artifacts
@@ -69,6 +71,7 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   └── validation.py       # Input and environment validation
 ├── docs/
 │   └── architecture.md     # Design, agentic rationale, and roadmap
+├── evals/                  # LLM-as-judge eval suite (RAG triad + clip rubric)
 └── services/
     └── diarization/        # Isolated pyannote worker (own venv) + setup README
 ```
@@ -133,7 +136,6 @@ You can also provide `SMOKE_TEST_SOURCE` and `SMOKE_TEST_LANGUAGE` in your envir
 
 ## Current Limitations
 
-- There is no automated evaluation suite yet.
 - Long-running jobs execute inside the Streamlit request flow.
 - YouTube may block downloads with a bot check. Keeping `yt-dlp` updated
   (`pip install -U yt-dlp`) usually fixes it; otherwise set
