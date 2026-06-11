@@ -25,10 +25,19 @@ from utils.ffmpeg_tools import get_ffmpeg_executable
 CLIPS_DIR = Path("outputs/clips")
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".flv", ".wmv"}
 
-# Caption style for the burned-in subtitles (ASS force_style; sized for 1080x1920).
-_SUBTITLE_STYLE = "Alignment=2,Fontsize=48,Bold=1,Outline=3,Shadow=1,MarginV=160"
-
 _RENDER_TIMEOUT = int(os.getenv("CLIP_RENDER_TIMEOUT", "300"))
+
+
+def _subtitle_style() -> str:
+    """Caption style (ASS force_style) for the 1080x1920 output.
+
+    Bottom-aligned like normal video subtitles, sitting in the lower band below
+    the centred video. Font size and bottom margin are env-tunable.
+    """
+    font = os.getenv("CLIP_CAPTION_FONT", "Arial")
+    size = os.getenv("CLIP_CAPTION_FONTSIZE", "30")
+    margin = os.getenv("CLIP_CAPTION_MARGIN", "180")
+    return f"Fontname={font},Fontsize={size},Bold=1,Outline=2,Shadow=1,Alignment=2,MarginV={margin}"
 
 
 @dataclass
@@ -100,7 +109,7 @@ def _vertical_filter(subtitles_name: str | None) -> str:
         "[bg][fg]overlay=(W-w)/2:(H-h)/2"
     )
     if subtitles_name:
-        graph += f"[ov];[ov]subtitles={subtitles_name}:force_style='{_SUBTITLE_STYLE}'[v]"
+        graph += f"[ov];[ov]subtitles={subtitles_name}:force_style='{_subtitle_style()}'[v]"
     else:
         graph += "[v]"
     return graph

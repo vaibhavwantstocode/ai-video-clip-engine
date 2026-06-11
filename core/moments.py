@@ -151,6 +151,40 @@ def _target_moment_count(duration: float) -> int:
     return max(3, min(12, round(duration / 90))) if duration else 5
 
 
+# Clips shorter than this read as out-of-context fragments; extend them to
+# nearby segment boundaries so they capture a complete thought.
+MIN_MOMENT_SECONDS = float(os.getenv("CLIP_MIN_SECONDS", "12"))
+
+
+def _expand_to_min(
+    start: float,
+    end: float,
+    segments: list[TranscriptSegment],
+    min_dur: float = MIN_MOMENT_SECONDS,
+) -> tuple[float, float]:
+    """Grow a too-short span to ``min_dur`` along real segment boundaries.
+
+    Extends the end forward first (continue the thought), then the start
+    backward if still short, clamped to the transcript bounds.
+    """
+    if not segments or (end - start) >= min_dur:
+        return start, end
+
+    transcript_end = segments[-1].end
+    for boundary in sorted(s.end for s in segments):
+        if boundary > end:
+            end = boundary
+            if end - start >= min_dur:
+                break
+    if (end - start) < min_dur:
+        for boundary in sorted((s.start for s in segments), reverse=True):
+            if boundary < start:
+                start = boundary
+                if end - start >= min_dur:
+                    break
+    return max(0.0, start), min(end, transcript_end)
+
+
 def detect_chapters(transcript: Transcript) -> list[Chapter]:
     """Segment the transcript into topical chapters via the LLM.
 
@@ -200,13 +234,21 @@ def detect_moments(transcript: Transcript) -> list[MomentCandidate]:
         [
             (
                 "system",
-                "You find the most clip-worthy moments in a timestamped transcript "
-                "for short-form video (Reels/Shorts/TikTok). A great moment is "
-                "self-contained, punchy or quotable, and understandable on its own. "
-                "For each, give start and end times in seconds (taken from the "
-                "transcript), a catchy hook title, a one-line reason, and a "
-                "clippability score from 0 to 1. Return at most {target} moments, "
-                "best first. Prefer 15-60 second moments.",
+                "You find the most engaging, clip-worthy moments in a timestamped "
+                "transcript for short-form video (Reels/Shorts/TikTok).\n"
+                "A great moment:\n"
+                "- opens with a HOOK that makes someone stop scrolling;\n"
+                "- contains a COMPLETE, self-contained thought, story, or insight "
+                "(never a mid-sentence fragment);\n"
+                "- has tension, surprise, emotion, a strong opinion, or a satisfying "
+                "payoff that keeps people watching to the end.\n"
+                "Pick natural boundaries: start where the hook begins and end where "
+                "the thought resolves. Let length fit the idea — usually 15-60 "
+                "seconds; never tiny out-of-context fragments.\n"
+                "For each moment give start and end times in seconds (from the "
+                "transcript), a catchy hook title, a one-line reason it will retain "
+                "viewers, and a clippability score from 0 to 1. Return at most "
+                "{target} moments, best first.",
             ),
             ("human", "Transcript:\n{transcript}"),
         ]
@@ -216,19 +258,22 @@ def detect_moments(transcript: Transcript) -> list[MomentCandidate]:
         chain, {"transcript": format_segments_for_llm(segments), "target": target}
     )
 
-    moments: list[MomentCandidate] = []
-    for m in result.moments:
-        start, end = snap_to_segments(m.start, m.end, segments)
-        moments.append(
-            MomentCandidate(
-                start=start,
-                end=end,
-                title=m.title.strip(),
-                reason=m.reason.strip(),
-                score=max(0.0, min(1.0, m.score)),
-                speaker=dominant_speaker(segments, start, end),
-                text=text_for_span(segments, start, end),
-            )
-        )
+    moments = [_to_candidate(m, segments) for m in result.moments]
     moments.sort(key=lambda mc: mc.score, reverse=True)
     return moments
+
+
+def _to_candidate(raw: "_MomentOut", segments: list[TranscriptSegment]) -> MomentCandidate:
+    """Snap an LLM moment to segment boundaries, grow it past the minimum
+    length, and attach the dominant speaker and underlying text."""
+    start, end = snap_to_segments(raw.start, raw.end, segments)
+    start, end = _expand_to_min(start, end, segments)
+    return MomentCandidate(
+        start=start,
+        end=end,
+        title=raw.title.strip(),
+        reason=raw.reason.strip(),
+        score=max(0.0, min(1.0, raw.score)),
+        speaker=dominant_speaker(segments, start, end),
+        text=text_for_span(segments, start, end),
+    )
