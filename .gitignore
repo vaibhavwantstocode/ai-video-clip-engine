@@ -8,6 +8,7 @@ __pycache__/
 *$py.class
 
 vector_db/
+.cache/
 downloads/
 downloades/
 outputs/

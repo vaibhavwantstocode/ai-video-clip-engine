@@ -53,7 +53,15 @@ def diarization_available() -> bool:
 
 
 def diarize(wav_path: str) -> list[tuple[float, float, str]]:
-    """Run the worker subprocess and return ``(start, end, speaker)`` turns."""
+    """Run the worker subprocess and return ``(start, end, speaker)`` turns (cached)."""
+    from core.cache import file_sha256, load_turns, save_turns
+
+    audio_hash = file_sha256(wav_path)
+    cached = load_turns(audio_hash)
+    if cached is not None:
+        print("Using cached diarization (skipping pyannote).")
+        return cached
+
     python = _worker_python()
     if python is None:
         raise RuntimeError(
@@ -81,7 +89,9 @@ def diarize(wav_path: str) -> list[tuple[float, float, str]]:
     if "error" in payload:
         raise RuntimeError(payload["error"])
 
-    return [(float(s), float(e), str(spk)) for s, e, spk in payload.get("turns", [])]
+    turns = [(float(s), float(e), str(spk)) for s, e, spk in payload.get("turns", [])]
+    save_turns(audio_hash, turns)
+    return turns
 
 
 def _best_overlap_speaker(

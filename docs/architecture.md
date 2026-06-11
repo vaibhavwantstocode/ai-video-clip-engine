@@ -82,6 +82,7 @@ invokes it, and adapts the final state back to that dict — so `app.py`,
 | `core/diarizer.py` | Client for the isolated diarization service + speaker assignment |
 | `core/moments.py` | LLM-backed chapter and clip-moment detection |
 | `core/clipper.py` | ffmpeg render: cut moments into vertical captioned clips |
+| `core/cache.py` | Content-hash cache for transcription/diarization (see [scaling.md](scaling.md)) |
 | `core/qa_router.py` | Chat routing: local retrieval vs whole-transcript map-reduce |
 | `services/diarization/` | Isolated pyannote worker (own venv) |
 | `core/vector_store.py` | Chroma index with timestamped chunk metadata |

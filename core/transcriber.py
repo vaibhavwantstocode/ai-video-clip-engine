@@ -56,7 +56,16 @@ def load_model() -> WhisperModel:
 
 
 def transcribe_file(wav_path: str, language: str = "english") -> Transcript:
-    """Transcribe a full audio file into a timestamped Transcript."""
+    """Transcribe a full audio file into a timestamped Transcript (cached)."""
+    from core.cache import load_transcript, save_transcript, transcript_key
+
+    model_name = os.getenv("WHISPER_MODEL", "small")
+    key = transcript_key(wav_path, model_name, language)
+    cached = load_transcript(key)
+    if cached is not None:
+        print("Using cached transcript (skipping transcription).")
+        return cached
+
     model = load_model()
     hint = _LANGUAGE_HINTS.get(language.lower(), None)
 
@@ -85,7 +94,9 @@ def transcribe_file(wav_path: str, language: str = "english") -> Transcript:
 
     detected = getattr(info, "language", None)
     print(f"Transcription complete — {len(segments)} segments, detected language: {detected}.")
-    return Transcript(segments)
+    transcript = Transcript(segments)
+    save_transcript(key, transcript)
+    return transcript
 
 
 def transcribe_all(wav_path: str, language: str = "english") -> Transcript:

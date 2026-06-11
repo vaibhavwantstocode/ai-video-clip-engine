@@ -15,6 +15,7 @@ transcript-segment boundaries so downstream rendering has valid cut points.
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -154,47 +155,110 @@ def detect_chapters(transcript: Transcript) -> list[Chapter]:
     return chapters
 
 
+# Long transcripts are scanned in overlapping sentence windows so the LLM never
+# sees more than it can handle, and no clip-worthy moment is missed at a seam.
+WINDOW_SENTENCES = int(os.getenv("CLIP_WINDOW_SENTENCES", "80"))
+WINDOW_OVERLAP = int(os.getenv("CLIP_WINDOW_OVERLAP", "15"))
+CANDIDATES_PER_WINDOW = int(os.getenv("CLIP_CANDIDATES_PER_WINDOW", "3"))
+# Window LLM calls are network-bound, so run them concurrently on long videos.
+WINDOW_WORKERS = int(os.getenv("CLIP_WINDOW_WORKERS", "4"))
+
+_MOMENTS_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            "You find the most engaging, clip-worthy moments in a transcript "
+            "split into numbered sentences, for short-form video "
+            "(Reels/Shorts/TikTok).\n"
+            "A great moment:\n"
+            "- OPENS on a hook in its first sentence (a curiosity gap, a bold "
+            "or surprising claim, or a sharp question);\n"
+            "- is a COMPLETE, self-contained thought understandable on its own;\n"
+            "- ENDS on a clear payoff, punchline, or resolution.\n"
+            "Select each moment as a RANGE OF SENTENCE INDICES: the index of "
+            "the first sentence and the index of the last sentence (inclusive). "
+            "Choose the first so the clip opens on the hook and the last so it "
+            "ends on the payoff. Aim for spans worth roughly 15-60 seconds.\n"
+            "Give a catchy hook title, a one-line reason it will retain "
+            "viewers, and a clippability score from 0 to 1. Return at most "
+            "{target} moments, best first.",
+        ),
+        ("human", "Numbered sentences:\n{sentences}"),
+    ]
+)
+
+
+def _sentence_windows(n: int) -> list[tuple[int, int]]:
+    """Overlapping [start, end) sentence-index windows covering 0..n."""
+    if n <= WINDOW_SENTENCES:
+        return [(0, n)]
+    step = max(1, WINDOW_SENTENCES - WINDOW_OVERLAP)
+    windows = []
+    start = 0
+    while start < n:
+        windows.append((start, min(start + WINDOW_SENTENCES, n)))
+        if start + WINDOW_SENTENCES >= n:
+            break
+        start += step
+    return windows
+
+
+def _extract_window(sentences, lo: int, hi: int, target: int, duration: float) -> list[MomentCandidate]:
+    """Run candidate extraction over one window; map local indices to global."""
+    window = sentences[lo:hi]
+    chain = _MOMENTS_PROMPT | get_llm().with_structured_output(_MomentsOut)
+    result: _MomentsOut = invoke_chain(
+        chain, {"sentences": format_sentences_for_llm(window), "target": target}
+    )
+    candidates = []
+    span = len(window)
+    for raw in result.moments:
+        raw.start_index = lo + max(0, min(raw.start_index, span - 1))
+        raw.end_index = lo + max(0, min(raw.end_index, span - 1))
+        candidates.append(_to_candidate(raw, sentences, duration))
+    return candidates
+
+
+def _dedupe(candidates: list[MomentCandidate]) -> list[MomentCandidate]:
+    """Drop near-duplicate spans from overlapping windows, keeping higher scores."""
+    kept: list[MomentCandidate] = []
+    for cand in sorted(candidates, key=lambda m: m.score, reverse=True):
+        overlaps = any(
+            max(0.0, min(cand.end, k.end) - max(cand.start, k.start))
+            > 0.5 * min(cand.duration, k.duration)
+            for k in kept
+        )
+        if not overlaps:
+            kept.append(cand)
+    return kept
+
+
 def detect_moments(transcript: Transcript) -> list[MomentCandidate]:
     """Identify ranked, clip-worthy moments as sentence-bounded spans.
 
     The LLM selects start/end SENTENCE INDICES (never raw timestamps), so clips
-    cut on sentence boundaries instead of mid-word. Boundaries are then padded
-    for natural breathing room and short picks are grown to a minimum length.
+    cut on sentence boundaries. Long transcripts are scanned in overlapping
+    sentence windows (so the model never overflows and no moment is missed),
+    then candidates are de-duplicated and ranked.
     """
     sentences = transcript.sentences
     if not sentences:
         return []
 
-    target = _target_moment_count(transcript.duration)
-    prompt = ChatPromptTemplate.from_messages(
-        [
-            (
-                "system",
-                "You find the most engaging, clip-worthy moments in a transcript "
-                "split into numbered sentences, for short-form video "
-                "(Reels/Shorts/TikTok).\n"
-                "A great moment:\n"
-                "- OPENS on a hook in its first sentence (a curiosity gap, a bold "
-                "or surprising claim, or a sharp question);\n"
-                "- is a COMPLETE, self-contained thought understandable on its own;\n"
-                "- ENDS on a clear payoff, punchline, or resolution.\n"
-                "Select each moment as a RANGE OF SENTENCE INDICES: the index of "
-                "the first sentence and the index of the last sentence (inclusive). "
-                "Choose the first so the clip opens on the hook and the last so it "
-                "ends on the payoff. Aim for spans worth roughly 15-60 seconds.\n"
-                "Give a catchy hook title, a one-line reason it will retain "
-                "viewers, and a clippability score from 0 to 1. Return at most "
-                "{target} moments, best first.",
-            ),
-            ("human", "Numbered sentences:\n{sentences}"),
-        ]
-    )
-    chain = prompt | get_llm().with_structured_output(_MomentsOut)
-    result: _MomentsOut = invoke_chain(
-        chain, {"sentences": format_sentences_for_llm(sentences), "target": target}
-    )
+    windows = _sentence_windows(len(sentences))
+    duration = transcript.duration
+    per_window = CANDIDATES_PER_WINDOW if len(windows) > 1 else _target_moment_count(duration)
 
-    moments = [_to_candidate(m, sentences, transcript.duration) for m in result.moments]
+    if len(windows) == 1:
+        candidates = _extract_window(sentences, *windows[0], per_window, duration)
+    else:
+        with ThreadPoolExecutor(max_workers=min(WINDOW_WORKERS, len(windows))) as pool:
+            batches = pool.map(
+                lambda w: _extract_window(sentences, w[0], w[1], per_window, duration), windows
+            )
+        candidates = [c for batch in batches for c in batch]
+
+    moments = _dedupe(candidates)
     moments.sort(key=lambda mc: mc.score, reverse=True)
     return moments
 

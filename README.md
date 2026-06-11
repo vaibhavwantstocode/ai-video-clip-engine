@@ -22,6 +22,8 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
 - LangGraph state-graph orchestration backbone (see `docs/architecture.md`)
 - Automated LLM-as-judge evaluation suite — RAG faithfulness/relevance triad
   and a clip-quality rubric (see `evals/`)
+- Scales to long videos: content-hash caching of transcription/diarization,
+  sliding-window moment detection, and a benchmark harness (see `docs/scaling.md`)
 - Streamlit interface plus a CLI pipeline
 - Request validation for media paths, FFmpeg, language choices, and API keys
 - Retry handling for external calls and cleanup of generated audio artifacts
@@ -69,9 +71,9 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   ├── media_links.py      # YouTube timestamp deep-link helpers
 │   ├── retrying.py         # Retry helpers for external calls
 │   └── validation.py       # Input and environment validation
-├── docs/
-│   └── architecture.md     # Design, agentic rationale, and roadmap
+├── docs/                   # architecture.md + scaling.md (design & performance)
 ├── evals/                  # LLM-as-judge eval suite (RAG triad + clip rubric)
+├── scripts/                # benchmark.py (per-stage timing, cold vs warm)
 └── services/
     └── diarization/        # Isolated pyannote worker (own venv) + setup README
 ```
