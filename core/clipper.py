@@ -179,7 +179,7 @@ def _render_one(
          "-filter_complex", _vertical_filter(ass_name),
          "-map", "[v]", "-map", "0:a?",
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-         "-c:a", "aac", "-movflags", "+faststart", out_name],
+         "-c:a", "aac", "-async", "1", "-movflags", "+faststart", out_name],
         cwd=str(out_dir),
     )
     return Clip(str((out_dir / out_name).resolve()), moment.title, start, end,
