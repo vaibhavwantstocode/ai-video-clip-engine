@@ -28,16 +28,34 @@ VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".flv", ".wmv"}
 _RENDER_TIMEOUT = int(os.getenv("CLIP_RENDER_TIMEOUT", "300"))
 
 
-def _subtitle_style() -> str:
-    """Caption style (ASS force_style) for the 1080x1920 output.
+def _ass_header() -> str:
+    """ASS header + style with PlayRes pinned to the real 1080x1920 output.
 
-    Bottom-aligned like normal video subtitles, sitting in the lower band below
-    the centred video. Font size and bottom margin are env-tunable.
+    Burning an .srt lets ffmpeg assume a 384x288 script canvas, so font size and
+    margins come out ~6x too big and mis-positioned. Declaring PlayResX/Y here
+    means Fontsize/MarginV are in real output pixels. All tunable via env.
     """
     font = os.getenv("CLIP_CAPTION_FONT", "Arial")
-    size = os.getenv("CLIP_CAPTION_FONTSIZE", "30")
-    margin = os.getenv("CLIP_CAPTION_MARGIN", "180")
-    return f"Fontname={font},Fontsize={size},Bold=1,Outline=2,Shadow=1,Alignment=2,MarginV={margin}"
+    size = os.getenv("CLIP_CAPTION_FONTSIZE", "54")          # ~px on a 1920-tall frame
+    margin = os.getenv("CLIP_CAPTION_MARGIN", "150")          # px from the bottom edge
+    # Style fields: white text, black outline+shadow, bold, bottom-centre (Align 2).
+    return (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        "PlayResX: 1080\n"
+        "PlayResY: 1920\n"
+        "WrapStyle: 0\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
+        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, "
+        "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
+        "MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Default,{font},{size},&H00FFFFFF,&H000000FF,&H00000000,"
+        f"&H64000000,1,0,0,0,100,100,0,0,1,3,1,2,60,60,{margin},1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+        "Effect, Text\n"
+    )
 
 
 @dataclass
@@ -69,34 +87,35 @@ def _looks_like_video(path: str) -> bool:
     return Path(path).suffix.lower() in VIDEO_EXTS
 
 
-def _srt_timestamp(seconds: float) -> str:
+def _ass_timestamp(seconds: float) -> str:
     seconds = max(0.0, seconds)
-    millis = int(round(seconds * 1000))
-    hours, millis = divmod(millis, 3_600_000)
-    minutes, millis = divmod(millis, 60_000)
-    secs, millis = divmod(millis, 1000)
-    return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+    centis = int(round(seconds * 100))
+    hours, centis = divmod(centis, 360_000)
+    minutes, centis = divmod(centis, 6_000)
+    secs, centis = divmod(centis, 100)
+    return f"{hours}:{minutes:02d}:{secs:02d}.{centis:02d}"
 
 
-def _build_srt(segments: list[TranscriptSegment], start: float, end: float) -> str:
-    """Build SRT content for the window, timed relative to the clip start."""
-    entries = []
-    index = 1
+def _build_ass(segments: list[TranscriptSegment], start: float, end: float) -> str:
+    """Build a full ASS subtitle file for the window (timed relative to start)."""
+    dialogues = []
     for seg in segments:
         if seg.end <= start or seg.start >= end:
             continue
-        text = seg.text.strip()
+        text = seg.text.strip().replace("\n", " ")
         if not text:
             continue
         rel_start = max(seg.start, start) - start
         rel_end = min(seg.end, end) - start
         if rel_end <= rel_start:
             continue
-        entries.append(
-            f"{index}\n{_srt_timestamp(rel_start)} --> {_srt_timestamp(rel_end)}\n{text}\n"
+        dialogues.append(
+            f"Dialogue: 0,{_ass_timestamp(rel_start)},{_ass_timestamp(rel_end)},"
+            f"Default,,0,0,0,,{text}"
         )
-        index += 1
-    return "\n".join(entries)
+    if not dialogues:
+        return ""
+    return _ass_header() + "\n".join(dialogues) + "\n"
 
 
 def _vertical_filter(subtitles_name: str | None) -> str:
@@ -109,7 +128,7 @@ def _vertical_filter(subtitles_name: str | None) -> str:
         "[bg][fg]overlay=(W-w)/2:(H-h)/2"
     )
     if subtitles_name:
-        graph += f"[ov];[ov]subtitles={subtitles_name}:force_style='{_subtitle_style()}'[v]"
+        graph += f"[ov];[ov]subtitles={subtitles_name}[v]"
     else:
         graph += "[v]"
     return graph
@@ -148,23 +167,23 @@ def _render_one(
         return Clip(str((out_dir / out_name).resolve()), moment.title, start, end,
                     moment.speaker, moment.score, captioned=False, aspect="audio")
 
-    srt = _build_srt(segments, start, end)
-    srt_name = None
-    if srt:
-        srt_name = f"clip_{index:02d}.srt"
-        (out_dir / srt_name).write_text(srt, encoding="utf-8")
+    ass = _build_ass(segments, start, end)
+    ass_name = None
+    if ass:
+        ass_name = f"clip_{index:02d}.ass"
+        (out_dir / ass_name).write_text(ass, encoding="utf-8")
 
     out_name = f"clip_{index:02d}.mp4"
     _run_ffmpeg(
         ["-ss", f"{start:.3f}", "-i", media_abs, "-t", f"{duration:.3f}",
-         "-filter_complex", _vertical_filter(srt_name),
+         "-filter_complex", _vertical_filter(ass_name),
          "-map", "[v]", "-map", "0:a?",
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
          "-c:a", "aac", "-movflags", "+faststart", out_name],
         cwd=str(out_dir),
     )
     return Clip(str((out_dir / out_name).resolve()), moment.title, start, end,
-                moment.speaker, moment.score, captioned=bool(srt_name), aspect="9:16")
+                moment.speaker, moment.score, captioned=bool(ass_name), aspect="9:16")
 
 
 def render_clips(
