@@ -122,6 +122,7 @@ def assign_speakers(
             end=seg.end,
             text=seg.text,
             speaker=label_for(_best_overlap_speaker(seg, turns)),
+            words=seg.words,
         )
         for seg in transcript.segments
     ]

@@ -12,6 +12,35 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable
 
+_SENTENCE_ENDINGS = (".", "!", "?", "。", "！", "？", "…")
+
+
+@dataclass
+class Word:
+    """A single spoken word with its own timestamps (seconds)."""
+
+    start: float
+    end: float
+    text: str
+
+
+@dataclass
+class Sentence:
+    """A grammatically closed sentence with word-accurate start/end times.
+
+    These are the natural cut boundaries for clips — cutting on sentence edges
+    (not raw Whisper segments) avoids chopping words mid-thought.
+    """
+
+    start: float
+    end: float
+    text: str
+    speaker: str | None = None
+
+    @property
+    def duration(self) -> float:
+        return max(0.0, self.end - self.start)
+
 
 @dataclass
 class TranscriptSegment:
@@ -21,6 +50,7 @@ class TranscriptSegment:
     end: float
     text: str
     speaker: str | None = None
+    words: list[Word] = field(default_factory=list)
 
     @property
     def duration(self) -> float:
@@ -46,12 +76,16 @@ class Transcript(str):
     """
 
     segments: list[TranscriptSegment]
+    words: list[Word]
+    sentences: list[Sentence]
 
     def __new__(cls, segments: Iterable[TranscriptSegment]):
         segments = list(segments)
         text = " ".join(s.text.strip() for s in segments if s.text.strip()).strip()
         obj = super().__new__(cls, text)
         obj.segments = segments
+        obj.words = [w for seg in segments for w in (seg.words or [])]
+        obj.sentences = build_sentences(obj.words, segments)
         return obj
 
     @classmethod
@@ -59,11 +93,69 @@ class Transcript(str):
         """Build a transcript with no timestamp information (fallback path)."""
         obj = super().__new__(cls, text or "")
         obj.segments = []
+        obj.words = []
+        obj.sentences = []
         return obj
 
     @property
     def duration(self) -> float:
         return self.segments[-1].end if self.segments else 0.0
+
+
+def _sentence_from_words(words: list[Word], speaker: str | None = None) -> Sentence:
+    text = " ".join(w.text.strip() for w in words if w.text.strip()).strip()
+    return Sentence(start=words[0].start, end=words[-1].end, text=text, speaker=speaker)
+
+
+def _speaker_at(segments: list[TranscriptSegment], start: float, end: float) -> str | None:
+    """Speaker of the segment overlapping [start, end] the most (if labelled)."""
+    best, best_overlap = None, 0.0
+    for seg in segments:
+        if not seg.speaker:
+            continue
+        overlap = min(seg.end, end) - max(seg.start, start)
+        if overlap > best_overlap:
+            best, best_overlap = seg.speaker, overlap
+    return best
+
+
+def build_sentences(
+    words: list[Word],
+    segments: list[TranscriptSegment] | None = None,
+    max_pause: float = 0.7,
+) -> list[Sentence]:
+    """Group words into sentences.
+
+    A sentence boundary is either terminal punctuation (``. ! ?``) or a pause
+    longer than ``max_pause`` between consecutive words — the pause rule catches
+    boundaries that weaker ASR models fail to punctuate. Falls back to one
+    sentence per segment when word timestamps are unavailable.
+    """
+    segments = segments or []
+    if not words:
+        return [
+            Sentence(seg.start, seg.end, seg.text.strip(), seg.speaker)
+            for seg in segments
+            if seg.text.strip()
+        ]
+
+    sentences: list[Sentence] = []
+    buffer: list[Word] = []
+
+    def flush() -> None:
+        if buffer:
+            speaker = _speaker_at(segments, buffer[0].start, buffer[-1].end)
+            sentences.append(_sentence_from_words(buffer, speaker))
+            buffer.clear()
+
+    for word in words:
+        if buffer and (word.start - buffer[-1].end) > max_pause:
+            flush()  # long silence -> sentence break
+        buffer.append(word)
+        if word.text.strip().endswith(_SENTENCE_ENDINGS):
+            flush()
+    flush()
+    return sentences
 
 
 def format_timestamp(seconds: float) -> str:

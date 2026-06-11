@@ -9,7 +9,7 @@ depend on. No paid speech API is required.
 import os
 
 from utils.ffmpeg_tools import ensure_ffmpeg_on_path
-from core.transcript import Transcript, TranscriptSegment
+from core.transcript import Transcript, TranscriptSegment, Word
 
 ensure_ffmpeg_on_path()
 
@@ -74,8 +74,13 @@ def transcribe_file(wav_path: str, language: str = "english") -> Transcript:
         text = (seg.text or "").strip()
         if not text:
             continue
+        words = [
+            Word(start=float(w.start), end=float(w.end), text=w.word)
+            for w in (seg.words or [])
+            if w.start is not None and w.end is not None and (w.word or "").strip()
+        ]
         segments.append(
-            TranscriptSegment(start=float(seg.start), end=float(seg.end), text=text)
+            TranscriptSegment(start=float(seg.start), end=float(seg.end), text=text, words=words)
         )
 
     detected = getattr(info, "language", None)
