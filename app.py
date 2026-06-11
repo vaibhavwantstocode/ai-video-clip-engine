@@ -100,6 +100,7 @@ PIPELINE_STAGES = [
     ("extract", "Information extraction"),
     ("chapters", "Chapter detection"),
     ("moments", "Moment detection"),
+    ("critique", "Clip critic"),
     ("render", "Clip rendering"),
     ("rag", "RAG engine"),
 ]
@@ -204,6 +205,10 @@ def render_moment(moment, source_url: str) -> None:
         link = youtube_url_at(source_url, start)
         if link:
             st.markdown(f"[▶ Jump to {format_timestamp(start)}]({link})")
+        breakdown = getattr(moment, "critic_breakdown", None)
+        if breakdown:
+            parts = " · ".join(f"{k} {v}" for k, v in breakdown.items())
+            st.caption(f"Critic {int(getattr(moment, 'critic_score', 0))}/40  ({parts})")
         if getattr(moment, "reason", ""):
             st.write(moment.reason)
 

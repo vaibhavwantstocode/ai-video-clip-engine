@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Callable
 
 from core.clipper import render_clips
+from core.critic import critique_moments
 from core.diarizer import assign_speakers, diarization_available, diarize
 from core.extractor import extract_action_items, extract_key_decisions, extract_questions
 from core.moments import detect_chapters, detect_moments
@@ -156,6 +157,17 @@ def moments_node(state: PipelineState) -> dict:
     value, error = _run_optional(state, "moments", lambda: detect_moments(state["transcript"]))
     if error:
         return {"moments": [], "errors": {"moments": error}}
+    return {"moments": value}
+
+
+def critique_node(state: PipelineState) -> dict:
+    """Stage-2 critic: score candidates and drop weak ones (optional stage)."""
+    moments = state.get("moments") or []
+    if not moments:
+        return _notify(state, "critique", "skipped")
+    value, error = _run_optional(state, "critique", lambda: critique_moments(moments))
+    if error:
+        return {"errors": {"critique": error}}  # keep stage-1 moments on failure
     return {"moments": value}
 
 

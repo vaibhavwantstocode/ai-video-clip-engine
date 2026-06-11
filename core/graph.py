@@ -7,7 +7,7 @@ Flow::
                   └─────────► transcribe ──(fatal?)──► END
                                           └─────────► diarize
                                                        └─► title ─► summary ─► extract
-                                                            └─► chapters ─► moments ─► render ─► index ──► END
+                                                            └─► chapters ─► moments ─► critique ─► render ─► index ──► END
 
 ``ingest`` and ``transcribe`` are hard stages: if either records a ``fatal``
 message the graph routes straight to the end, skipping the remaining stages.
@@ -23,6 +23,7 @@ from langgraph.graph import END, START, StateGraph
 
 from core.nodes import (
     chapters_node,
+    critique_node,
     diarize_node,
     extract_node,
     index_node,
@@ -57,6 +58,7 @@ def build_graph():
     graph.add_node("extract", extract_node)
     graph.add_node("chapters", chapters_node)
     graph.add_node("moments", moments_node)
+    graph.add_node("critique", critique_node)
     graph.add_node("render", render_node)
     graph.add_node("index", index_node)
 
@@ -68,7 +70,8 @@ def build_graph():
     graph.add_edge("summary", "extract")
     graph.add_edge("extract", "chapters")
     graph.add_edge("chapters", "moments")
-    graph.add_edge("moments", "render")
+    graph.add_edge("moments", "critique")
+    graph.add_edge("critique", "render")
     graph.add_edge("render", "index")
     graph.add_edge("index", END)
 

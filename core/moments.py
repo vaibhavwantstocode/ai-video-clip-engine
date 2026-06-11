@@ -15,7 +15,7 @@ transcript-segment boundaries so downstream rendering has valid cut points.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_mistralai import ChatMistralAI
@@ -43,9 +43,12 @@ class MomentCandidate:
     end: float
     title: str           # the hook / headline for the clip
     reason: str = ""     # why it is clip-worthy
-    score: float = 0.0   # 0-1 clippability score
+    score: float = 0.0   # 0-1 clippability score (stage 1)
     speaker: str | None = None
     text: str = ""
+    critic_score: float = 0.0                       # stage-2 critic total (0-40)
+    critic_breakdown: dict = field(default_factory=dict)  # per-criterion scores
+    critic_notes: str = ""                          # critic's justification
 
     @property
     def duration(self) -> float:
