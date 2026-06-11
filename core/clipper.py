@@ -36,8 +36,8 @@ def _ass_header() -> str:
     means Fontsize/MarginV are in real output pixels. All tunable via env.
     """
     font = os.getenv("CLIP_CAPTION_FONT", "Arial")
-    size = os.getenv("CLIP_CAPTION_FONTSIZE", "54")          # ~px on a 1920-tall frame
-    margin = os.getenv("CLIP_CAPTION_MARGIN", "150")          # px from the bottom edge
+    size = os.getenv("CLIP_CAPTION_FONTSIZE", "64")          # ~px on a 1920-tall frame
+    margin = os.getenv("CLIP_CAPTION_MARGIN", "270")          # px up from bottom (clears Shorts UI)
     # Style fields: white text, black outline+shadow, bold, bottom-centre (Align 2).
     return (
         "[Script Info]\n"
@@ -96,8 +96,51 @@ def _ass_timestamp(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}.{centis:02d}"
 
 
-def _build_ass(segments: list[TranscriptSegment], start: float, end: float) -> str:
-    """Build a full ASS subtitle file for the window (timed relative to start)."""
+def _chunk_words(words: list, max_words: int = 3, max_chars: int = 15) -> list[list]:
+    """Group words into ultra-short caption chunks (≤3 words / ≤15 chars)."""
+    chunks: list[list] = []
+    current: list = []
+    for word in words:
+        current.append(word)
+        joined = " ".join(w.text.strip() for w in current)
+        if len(current) >= max_words or len(joined) >= max_chars:
+            chunks.append(current)
+            current = []
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _build_kinetic_ass(words: list, start: float, end: float) -> str:
+    """Word-level kinetic captions: short chunks with the spoken word in yellow.
+
+    One Dialogue event per word: the chunk text is shown with the active word
+    coloured yellow (&H00FFFF&) and the rest white, advancing word by word.
+    """
+    window = [w for w in words if w.end > start and w.start < end and w.text.strip()]
+    if not window:
+        return ""
+
+    events = []
+    for chunk in _chunk_words(window):
+        for j, word in enumerate(chunk):
+            ev_start = max(0.0, word.start - start)
+            ev_end = (chunk[j + 1].start - start) if j + 1 < len(chunk) else (word.end - start)
+            if ev_end <= ev_start:
+                ev_end = ev_start + 0.08
+            rendered = " ".join(
+                f"{{\\c&H00FFFF&}}{w.text.strip()}{{\\c&HFFFFFF&}}" if k == j else w.text.strip()
+                for k, w in enumerate(chunk)
+            )
+            events.append(
+                f"Dialogue: 0,{_ass_timestamp(ev_start)},{_ass_timestamp(ev_end)},"
+                f"Default,,0,0,0,,{rendered}"
+            )
+    return _ass_header() + "\n".join(events) + "\n"
+
+
+def _build_segment_ass(segments: list[TranscriptSegment], start: float, end: float) -> str:
+    """Fallback captions (one line per segment) when no word timings exist."""
     dialogues = []
     for seg in segments:
         if seg.end <= start or seg.start >= end:
@@ -116,6 +159,15 @@ def _build_ass(segments: list[TranscriptSegment], start: float, end: float) -> s
     if not dialogues:
         return ""
     return _ass_header() + "\n".join(dialogues) + "\n"
+
+
+def _build_ass(segments: list[TranscriptSegment], start: float, end: float) -> str:
+    """Build ASS captions for the window — kinetic word-level if word timings
+    are available, otherwise a per-segment fallback."""
+    words = [w for seg in segments for w in (seg.words or [])]
+    if words:
+        return _build_kinetic_ass(words, start, end)
+    return _build_segment_ass(segments, start, end)
 
 
 def _vertical_filter(subtitles_name: str | None) -> str:
