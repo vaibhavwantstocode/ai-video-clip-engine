@@ -19,9 +19,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from utils.runtime import enable_utf8_output
+from utils.runtime import configure_logging, enable_utf8_output
 
 enable_utf8_output()
+configure_logging()
 
 from core.pipeline import run_pipeline
 

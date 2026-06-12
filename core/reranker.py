@@ -1,8 +1,10 @@
+import logging
 import os
 
 from langchain_core.documents import Document
 from sentence_transformers import CrossEncoder
 
+logger = logging.getLogger(__name__)
 
 DEFAULT_RERANKER_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
@@ -14,10 +16,10 @@ def _get_model() -> CrossEncoder:
     global _model, _model_name
     requested = os.getenv("RERANKER_MODEL", DEFAULT_RERANKER_MODEL)
     if _model is None or _model_name != requested:
-        print(f"Loading cross-encoder reranker: {requested} ...")
+        logger.info(f"Loading cross-encoder reranker: {requested} ...")
         _model = CrossEncoder(requested)
         _model_name = requested
-        print("Cross-encoder reranker loaded.")
+        logger.info("Cross-encoder reranker loaded.")
     return _model
 
 

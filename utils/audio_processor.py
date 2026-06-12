@@ -1,3 +1,4 @@
+import logging
 import os
 import subprocess
 from pathlib import Path
@@ -6,6 +7,8 @@ import yt_dlp
 
 from utils.ffmpeg_tools import ensure_ffmpeg_on_path
 from utils.retrying import retry_external_call
+
+logger = logging.getLogger(__name__)
 
 DOWNLOAD_DIR = "downloads"
 os.makedirs(DOWNLOAD_DIR,exist_ok = True)
@@ -94,15 +97,15 @@ def process_input(source: str) -> tuple[str, str]:
     internally, so we keep one file and preserve absolute timestamps.
     """
     if source.startswith(("http://", "https://")):
-        print("Detected URL. Downloading video...")
+        logger.info("Detected URL. Downloading video...")
         media_path = download_youtube_video(source)
     else:
-        print("Detected local file.")
+        logger.info("Detected local file.")
         media_path = source
 
-    print("Extracting audio for transcription...")
+    logger.info("Extracting audio for transcription...")
     wav_path = convert_to_wav(media_path)
-    print(f"Media ready — {media_path}")
+    logger.info(f"Media ready — {media_path}")
     return media_path, wav_path
 
 
@@ -124,4 +127,4 @@ def cleanup_audio_artifacts(paths) -> None:
             try:
                 path.unlink()
             except OSError as exc:
-                print(f"Could not remove generated audio artifact {path}: {exc}")
+                logger.info(f"Could not remove generated audio artifact {path}: {exc}")

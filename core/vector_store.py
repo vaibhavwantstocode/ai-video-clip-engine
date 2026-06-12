@@ -1,3 +1,4 @@
+import logging
 import shutil
 import uuid
 from pathlib import Path
@@ -9,6 +10,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from core.transcript import chunk_segments
 from utils.retrying import retry_external_call
+
+logger = logging.getLogger(__name__)
 
 CHROMA_ROOT = Path("vector_db")
 COLLECTION_NAME = "meeting_transcript"
@@ -79,7 +82,7 @@ def _build_documents(transcript, session_id: str, source: str) -> list[Document]
 
 
 def build_vector_store(transcript, session_id: str, source: str = "") -> Chroma:
-    print(f"Building vector store for session {session_id}")
+    logger.info(f"Building vector store for session {session_id}")
 
     docs = _build_documents(transcript, session_id, source)
 

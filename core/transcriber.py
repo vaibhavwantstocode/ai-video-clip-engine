@@ -6,6 +6,7 @@ via VAD, and returns segment timestamps that the clipping/citation features
 depend on. No paid speech API is required.
 """
 
+import logging
 import os
 
 from utils.ffmpeg_tools import ensure_ffmpeg_on_path
@@ -14,6 +15,8 @@ from core.transcript import Transcript, TranscriptSegment, Word
 ensure_ffmpeg_on_path()
 
 from faster_whisper import WhisperModel
+
+logger = logging.getLogger(__name__)
 
 
 # Map the user-facing language choice to a Whisper language hint.
@@ -48,10 +51,10 @@ def load_model() -> WhisperModel:
     requested_model = os.getenv("WHISPER_MODEL", "small")
     if _model is None or _model_name != requested_model:
         device, compute_type = _device_settings()
-        print(f"Loading faster-whisper model '{requested_model}' on {device} ({compute_type}) ...")
+        logger.info(f"Loading faster-whisper model '{requested_model}' on {device} ({compute_type}) ...")
         _model = WhisperModel(requested_model, device=device, compute_type=compute_type)
         _model_name = requested_model
-        print("Whisper model loaded.")
+        logger.info("Whisper model loaded.")
     return _model
 
 
@@ -63,13 +66,13 @@ def transcribe_file(wav_path: str, language: str = "english") -> Transcript:
     key = transcript_key(wav_path, model_name, language)
     cached = load_transcript(key)
     if cached is not None:
-        print("Using cached transcript (skipping transcription).")
+        logger.info("Using cached transcript (skipping transcription).")
         return cached
 
     model = load_model()
     hint = _LANGUAGE_HINTS.get(language.lower(), None)
 
-    print(f"Transcribing {os.path.basename(wav_path)} (language hint: {hint or 'auto'}) ...")
+    logger.info(f"Transcribing {os.path.basename(wav_path)} (language hint: {hint or 'auto'}) ...")
     segments_iter, info = model.transcribe(
         wav_path,
         language=hint,
@@ -93,7 +96,7 @@ def transcribe_file(wav_path: str, language: str = "english") -> Transcript:
         )
 
     detected = getattr(info, "language", None)
-    print(f"Transcription complete — {len(segments)} segments, detected language: {detected}.")
+    logger.info(f"Transcription complete — {len(segments)} segments, detected language: {detected}.")
     transcript = Transcript(segments)
     save_transcript(key, transcript)
     return transcript

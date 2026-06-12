@@ -13,11 +13,14 @@ Diarization is optional: if the worker venv or ``HF_TOKEN`` is missing,
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 from pathlib import Path
 
 from core.transcript import Transcript, TranscriptSegment
+
+logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _SERVICE_DIR = _REPO_ROOT / "services" / "diarization"
@@ -59,7 +62,7 @@ def diarize(wav_path: str) -> list[tuple[float, float, str]]:
     audio_hash = file_sha256(wav_path)
     cached = load_turns(audio_hash)
     if cached is not None:
-        print("Using cached diarization (skipping pyannote).")
+        logger.info("Using cached diarization (skipping pyannote).")
         return cached
 
     python = _worker_python()

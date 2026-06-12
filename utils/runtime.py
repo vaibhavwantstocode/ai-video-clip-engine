@@ -10,7 +10,28 @@ safety net) makes logging robust regardless of the content's language.
 
 from __future__ import annotations
 
+import logging
+import os
 import sys
+
+_LOGGING_CONFIGURED = False
+
+
+def configure_logging(level: str | None = None) -> None:
+    """Set up structured stderr logging once (idempotent).
+
+    Level comes from the ``LOG_LEVEL`` env var (default INFO). Call at process
+    entry points so library modules can use ``logging.getLogger(__name__)``.
+    """
+    global _LOGGING_CONFIGURED
+    if _LOGGING_CONFIGURED:
+        return
+    logging.basicConfig(
+        level=(level or os.getenv("LOG_LEVEL", "INFO")).upper(),
+        format="%(asctime)s %(levelname)-7s %(name)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    _LOGGING_CONFIGURED = True
 
 
 def enable_utf8_output() -> None:

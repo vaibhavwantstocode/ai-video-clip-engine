@@ -24,9 +24,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from utils.runtime import enable_utf8_output
+from utils.runtime import configure_logging, enable_utf8_output
 
 enable_utf8_output()
+configure_logging()
 load_dotenv()
 
 from core.pipeline import run_pipeline

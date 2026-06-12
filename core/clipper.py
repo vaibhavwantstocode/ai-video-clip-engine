@@ -13,6 +13,7 @@ bare filename — avoiding the Windows drive-colon escaping problems that the
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 from dataclasses import dataclass
@@ -21,6 +22,8 @@ from pathlib import Path
 from core.moments import MomentCandidate
 from core.transcript import TranscriptSegment
 from utils.ffmpeg_tools import get_ffmpeg_executable
+
+logger = logging.getLogger(__name__)
 
 CLIPS_DIR = Path("outputs/clips")
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".flv", ".wmv"}
@@ -257,8 +260,8 @@ def render_clips(
     clips: list[Clip] = []
     for i, moment in enumerate(moments[:limit]):
         try:
-            print(f"Rendering clip {i + 1}/{min(limit, len(moments))}: {moment.title}")
+            logger.info(f"Rendering clip {i + 1}/{min(limit, len(moments))}: {moment.title}")
             clips.append(_render_one(media_abs, moment, segments, out_dir, i))
         except Exception as exc:  # skip a bad clip, keep the rest
-            print(f"  clip {i} failed: {exc}")
+            logger.info(f"  clip {i} failed: {exc}")
     return clips

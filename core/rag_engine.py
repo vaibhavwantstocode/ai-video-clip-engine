@@ -1,3 +1,4 @@
+import logging
 import os
 
 from langchain_core.documents import Document
@@ -10,6 +11,8 @@ from core.reranker import rerank
 from core.vector_store import build_vector_store, get_retriever, load_vector_store
 from utils.retrying import invoke_chain
 
+
+logger = logging.getLogger(__name__)
 
 RETRIEVE_TOP_N = 15
 RERANK_TOP_K = 5
@@ -110,7 +113,7 @@ def ask_question(rag_chain, question: str) -> dict:
             "sources": [],
         }
 
-    print(f"Question: {question}")
+    logger.info(f"Question: {question}")
 
     # Route whole-transcript questions (themes, summaries, "list all ...",
     # "give me 10 teachings") to a map-reduce answer over the full transcript;
@@ -123,7 +126,7 @@ def ask_question(rag_chain, question: str) -> dict:
             rag_chain.get("chapters"),
             rag_chain.get("moments"),
         )
-        print(f"Answer (global): {answer}")
+        logger.info(f"Answer (global): {answer}")
         return {"answer": answer, "sources": []}
 
     candidates = rag_chain["retriever"].invoke(question)
@@ -131,7 +134,7 @@ def ask_question(rag_chain, question: str) -> dict:
 
     context = _format_docs_with_refs(reranked)
     answer = invoke_chain(rag_chain["answer"], {"context": context, "question": question})
-    print(f"Answer: {answer}")
+    logger.info(f"Answer: {answer}")
 
     return {
         "answer": answer,
