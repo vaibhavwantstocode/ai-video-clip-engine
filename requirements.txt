@@ -37,6 +37,10 @@ tiktoken>=0.7.0
 streamlit>=1.35.0
 watchdog>=4.0.0
 
+# Async API backend
+fastapi>=0.110.0
+uvicorn>=0.29.0
+
 # Reliability and testing
 tenacity>=8.2.3
 pytest>=8.2.0
