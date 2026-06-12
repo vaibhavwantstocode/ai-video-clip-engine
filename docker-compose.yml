@@ -1,0 +1,36 @@
+# Builds one image and runs the API and the Streamlit UI from it.
+# Provide MISTRAL_API_KEY (and optionally HF_TOKEN) via a .env file.
+#
+#   docker compose up --build
+#   API  -> http://localhost:8000/docs
+#   UI   -> http://localhost:8501
+
+services:
+  api:
+    build: .
+    image: ai-video-assistant:latest
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./outputs:/app/outputs       # rendered clips
+      - app-cache:/app/.cache        # transcription/diarization cache
+      - hf-cache:/cache/hf           # model downloads
+    command: uvicorn api:app --host 0.0.0.0 --port 8000
+
+  ui:
+    image: ai-video-assistant:latest
+    depends_on:
+      - api
+    env_file: .env
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./outputs:/app/outputs
+      - app-cache:/app/.cache
+      - hf-cache:/cache/hf
+    command: streamlit run app.py --server.address 0.0.0.0 --server.port 8501 --server.headless true
+
+volumes:
+  app-cache:
+  hf-cache:

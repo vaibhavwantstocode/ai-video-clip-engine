@@ -1,0 +1,29 @@
+.git/
+.gitignore
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments (incl. the isolated diarization venv)
+.venv/
+venv/
+env/
+**/.venv/
+
+# Runtime data / generated artifacts
+.cache/
+vector_db/
+downloads/
+outputs/
+.local_bin/
+data/*.wav
+data/*.mp3
+data/*.mp4
+data/*.m4a
+data/*.webm
+
+# Secrets and local config
+.env
+.streamlit/secrets.toml

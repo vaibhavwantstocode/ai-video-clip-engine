@@ -24,7 +24,9 @@ AI Video Meeting Assistant turns a YouTube video, local video, or audio file int
   and a clip-quality rubric (see `evals/`)
 - Scales to long videos: content-hash caching of transcription/diarization,
   sliding-window moment detection, and a benchmark harness (see `docs/scaling.md`)
-- Streamlit interface plus a CLI pipeline
+- Async FastAPI backend (non-blocking jobs) + Streamlit UI + CLI; Dockerised
+  (see `docs/deployment.md`)
+- Unit-tested pure logic (`pytest`) alongside the LLM-judge eval suite
 - Request validation for media paths, FFmpeg, language choices, and API keys
 - Retry handling for external calls and cleanup of generated audio artifacts
 
@@ -50,7 +52,10 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 ```text
 .
 ├── app.py                  # Streamlit UI
+├── api.py                  # Async FastAPI backend (non-blocking jobs)
 ├── main.py                 # CLI entry point
+├── Dockerfile              # App image (API + UI); see docs/deployment.md
+├── docker-compose.yml      # API (:8000) + UI (:8501)
 ├── test.py                 # Manual smoke-test script
 ├── core/
 │   ├── state.py            # Typed PipelineState contract
@@ -115,10 +120,31 @@ streamlit run app.py
 
 Then enter a YouTube URL or a local file path, select the language, and run the analysis.
 
+## Run the API (async backend)
+
+```bash
+uvicorn api:app --host 0.0.0.0 --port 8000   # docs at http://localhost:8000/docs
+```
+
+`POST /jobs` returns a `job_id`; poll `GET /jobs/{id}` for progress and results.
+See [docs/deployment.md](docs/deployment.md) for the full API and Docker setup.
+
+## Run with Docker
+
+```bash
+docker compose up --build   # API on :8000, UI on :8501
+```
+
 ## Run the CLI Pipeline
 
 ```bash
 python main.py
+```
+
+## Run the Tests
+
+```bash
+python -m pytest tests/ -q
 ```
 
 ## Run the Smoke Test
