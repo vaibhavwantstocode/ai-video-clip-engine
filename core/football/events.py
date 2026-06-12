@@ -15,7 +15,7 @@ score, then drop overlapping duplicates and keep the best N.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from core.football import config
 
@@ -87,6 +87,7 @@ class EventCandidate:
     minute: str | None = None      # e.g. "78'"
     score_line: str | None = None  # e.g. "2-1" (best effort; never fabricated)
     commentary: str = ""           # transcribed commentary over the window
+    words: list = field(default_factory=list)  # commentary Words (optional captions)
 
     # --- ranking ---
     final_score: float = 0.0
