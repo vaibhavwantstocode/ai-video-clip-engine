@@ -1,5 +1,9 @@
 # AI Video Meeting Assistant
 
+> **New here?** Read [docs/study-guide.md](docs/study-guide.md) — a complete,
+> self-contained walkthrough of the architecture, every design decision, the
+> hard bugs, the system design, and prepared interview answers.
+
 AI Video Meeting Assistant turns a YouTube video, local video, or audio file into a meeting intelligence workspace. It transcribes the source, generates a professional summary, extracts action items, decisions, and open questions, then lets users ask transcript-grounded questions with RAG.
 
 ## Features
@@ -76,7 +80,7 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   ├── media_links.py      # YouTube timestamp deep-link helpers
 │   ├── retrying.py         # Retry helpers for external calls
 │   └── validation.py       # Input and environment validation
-├── docs/                   # architecture.md + scaling.md (design & performance)
+├── docs/                   # study-guide.md (full walkthrough) + architecture/scaling/deployment
 ├── evals/                  # LLM-as-judge eval suite (RAG triad + clip rubric)
 ├── scripts/                # benchmark.py (per-stage timing, cold vs warm)
 └── services/
