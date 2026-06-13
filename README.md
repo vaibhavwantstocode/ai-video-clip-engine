@@ -58,6 +58,7 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 ├── app.py                  # Streamlit UI
 ├── api.py                  # Async FastAPI backend (non-blocking jobs)
 ├── main.py                 # CLI entry point
+├── football.py             # Football shorts CLI (parallel pipeline)
 ├── Dockerfile              # App image (API + UI); see docs/deployment.md
 ├── docker-compose.yml      # API (:8000) + UI (:8501)
 ├── test.py                 # Manual smoke-test script
@@ -74,7 +75,9 @@ Orchestrated as a LangGraph state graph — see docs/architecture.md.
 │   ├── extractor.py        # Action item, decision, question extraction
 │   ├── rag_engine.py       # RAG chain construction and Q&A
 │   ├── summarizer.py       # Summary and title generation
-│   └── vector_store.py     # Chroma vector store with timestamp metadata
+│   ├── vector_store.py     # Chroma vector store with timestamp metadata
+│   └── football/           # Football shorts pipeline (audio-event detection,
+│                           #   event classifier, letterbox renderer)
 ├── utils/
 │   ├── audio_processor.py  # YouTube download and WAV conversion
 │   ├── media_links.py      # YouTube timestamp deep-link helpers
@@ -144,6 +147,24 @@ docker compose up --build   # API on :8000, UI on :8501
 ```bash
 python main.py
 ```
+
+## Football Shorts Mode
+
+A second, parallel pipeline turns a full **football match** into short-form 9:16
+clips of its key moments (goals, saves, cards, skills) — each with a branded
+event banner and an upload-ready metadata sidecar. It detects moments by a lazy
+two-tier process (cheap audio-energy peaks over the whole match, then an LLM
+event-classifier over only the candidate windows), and letterboxes the match
+with space left for your own reaction/overlay. See
+[docs/football-mode.md](docs/football-mode.md).
+
+```bash
+python football.py
+# or non-interactively:
+FB_SOURCE=<url-or-local-path> FB_LANGUAGE=auto python football.py
+```
+
+Output (clips + `.meta.json` sidecars) lands in `outputs/football/`.
 
 ## Run the Tests
 
