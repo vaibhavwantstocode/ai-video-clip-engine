@@ -27,7 +27,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_mistralai import ChatMistralAI
 from pydantic import BaseModel, Field
 
-from core.football.commentary import WindowTranscript, keyword_hits
+from core.football.commentary import keyword_hits
 from core.football.events import EVENT_TYPES, EventCandidate
 from utils.retrying import invoke_chain
 
@@ -114,8 +114,8 @@ def _fallback(candidate: EventCandidate, commentary: str) -> EventCandidate:
     return candidate
 
 
-def _classify_one(candidate: EventCandidate, transcript: WindowTranscript) -> EventCandidate:
-    commentary = (transcript.text or "").strip()
+def _classify_one(candidate: EventCandidate) -> EventCandidate:
+    commentary = (candidate.commentary or "").strip()
     if len(commentary) < MIN_COMMENTARY_CHARS:
         return _fallback(candidate, commentary)
 
@@ -135,23 +135,18 @@ def _classify_one(candidate: EventCandidate, transcript: WindowTranscript) -> Ev
     return _apply(candidate, out, commentary)
 
 
-def classify_events(
-    candidates: list[EventCandidate], transcripts: list[WindowTranscript]
-) -> list[EventCandidate]:
-    """Classify each candidate from its (index-aligned) commentary window.
+def classify_events(candidates: list[EventCandidate]) -> list[EventCandidate]:
+    """Classify each candidate from its attached ``commentary``.
 
     Returns the candidates enriched in place. Calls run concurrently since each
     is an independent network round-trip.
     """
     if not candidates:
         return []
-    if len(candidates) != len(transcripts):
-        raise ValueError("candidates and transcripts must be index-aligned")
 
-    pairs = list(zip(candidates, transcripts))
-    workers = max(1, min(CLASSIFY_WORKERS, len(pairs)))
+    workers = max(1, min(CLASSIFY_WORKERS, len(candidates)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        classified = list(pool.map(lambda pc: _classify_one(*pc), pairs))
+        classified = list(pool.map(_classify_one, candidates))
 
     kept = sum(c.is_event for c in classified)
     logger.info("Classifier confirmed %d/%d candidate(s) as highlights.", kept, len(classified))

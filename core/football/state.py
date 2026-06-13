@@ -51,6 +51,7 @@ class FootballState(TypedDict, total=False):
     peaks: list[Any]               # list[AudioPeak] from Tier-1 detection
     candidates: list[Any]          # list[EventCandidate] after classify/rank
     clips: list[Any]               # list[FootballClip] after render
+    metadata: list[Any]            # list[dict] upload-ready sidecar payloads
 
     # --- Bookkeeping (accumulated via reducers) ---
     errors: Annotated[dict[str, str], merge_errors]
