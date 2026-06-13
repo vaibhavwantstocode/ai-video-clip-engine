@@ -41,8 +41,13 @@ FRAME_MS = _env_float("FB_FRAME_MS", 50.0)
 HOP_MS = _env_float("FB_HOP_MS", 25.0)
 SMOOTH_SEC = _env_float("FB_SMOOTH_SEC", 1.5)
 # A frame is a peak when its smoothed energy exceeds mean + THRESHOLD_K * std of
-# the whole match. Higher K = fewer, more confident candidates.
-THRESHOLD_K = _env_float("FB_THRESHOLD_K", 1.8)
+# the whole match. Higher K = fewer, more confident candidates. Broadcast feeds
+# are loudness-compressed (low dynamic range), so K is modest by default.
+THRESHOLD_K = _env_float("FB_THRESHOLD_K", 1.0)
+# Fallback: if the relative threshold finds nothing (an extremely compressed
+# feed where even the loudest moment barely exceeds the mean), pick the loudest
+# frames by this energy percentile instead, so we never silently return zero.
+FALLBACK_PERCENTILE = _env_float("FB_FALLBACK_PERCENTILE", 90.0)
 # Two peaks closer than MIN_GAP_SEC are merged into one moment.
 MIN_GAP_SEC = _env_float("FB_MIN_GAP_SEC", 25.0)
 # Each peak is expanded into a clip window: lead-in (buildup) before the peak and

@@ -129,9 +129,16 @@ def detect_peaks(samples: np.ndarray, sample_rate: int) -> list[AudioPeak]:
     smoothed = _smooth(rms, max(1, int(round(config.SMOOTH_SEC / hop_sec))))
 
     mean, std = float(smoothed.mean()), float(smoothed.std())
-    if std == 0.0:  # flat/silent audio — nothing stands out
+    if std <= 1e-12:  # flat/silent audio — nothing stands out
         return []
+
+    # Primary: relative spikes above mean + K*std (good for high-dynamic-range
+    # audio). Fallback: on a loudness-compressed feed where nothing clears that
+    # bar, take the loudest frames by percentile so we still surface candidates.
     threshold = mean + config.THRESHOLD_K * std
+    if not (smoothed > threshold).any():
+        threshold = float(np.percentile(smoothed, config.FALLBACK_PERCENTILE))
+        logger.info("Relative threshold found no peaks; falling back to p%.0f.", config.FALLBACK_PERCENTILE)
 
     peak_max = float(smoothed.max()) or 1.0
     duration = float(samples.size / sample_rate)
